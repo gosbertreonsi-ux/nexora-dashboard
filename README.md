@@ -40,3 +40,7 @@ The Gravity tab checks the separate read-only status service from nexora-gravity
 ## Phase 16 local accounts
 
 Open /accounts or Accounts in the dashboard. Requires the separate Gravity account service with GRAVITY_ACCOUNTS_ENABLED=1 and a locally initialized admin. The portal supports login, logout, member creation, listing and disable/revocation by administrators. Account bearer tokens stay in page state and are forwarded only to Gravity; JARVIS owner tokens are never accepted as account sessions. Members cannot access shared projects or AI through this portal yet. Account data is stored locally as salted password hashes, not PostgreSQL. No public registration, remote hosting or password recovery. Browser and live Windows testing required.
+
+## Phase 17: read-only workflows
+
+Open Workflows after authenticating as the local JARVIS owner. Choose Computer health or Nexora readiness, review the fixed steps and start manually. The server verifies the local owner token, executes bounded read-only checks sequentially against fixed loopback endpoints, and reports pass/attention/failure. No JARVIS token is forwarded to Ollama or Gravity. A single workflow may run at a time per server process. Reports contain only limited status summaries, remain in page state (last ten), and clear on disconnect or reload. No scheduled execution, custom code, arbitrary URLs, file changes or application launch. Ollama model presence does not prove inference works, and table presence does not prove complete database readiness. Local end-to-end tests remain required.
