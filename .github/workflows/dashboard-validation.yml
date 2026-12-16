@@ -18,7 +18,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: node --test tests/workspace-inventory.test.cjs
+      - run: node --test tests/workspace-inventory.test.cjs tests/repository-summary.test.cjs
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm run build

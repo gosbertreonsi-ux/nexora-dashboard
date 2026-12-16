@@ -3,13 +3,14 @@
 import { useState, type FormEvent } from 'react';
 import VoiceControls from './voice-controls';
 import ProjectWorkspace from './project-workspace';
+import RepositoryWorkspace from './repository-workspace';
 import type { Inventory } from './workspace-inventory';
 import { Cpu, MessageSquare, ListChecks, Database, ShieldCheck } from 'lucide-react';
 
 type Step = {id:number;title:string;description:string;successCriteria:string;status:string};
 type Plan = {goal:string;status:string;steps:Step[];executionEnabled:false};
 type Task = Plan & {id:string;version:number;completionSource:string};
-type Tab = 'chat'|'plan'|'tasks'|'memory'|'system'|'apps'|'projects';
+type Tab = 'chat'|'plan'|'tasks'|'memory'|'system'|'apps'|'projects'|'integrations';
 type AppItem = {id:string;label:string;description:string};
 type AppTicket = {ticketId:string;appId:string;label:string;expiresAt:string};
 type AppStatus = {enabled:boolean;applications:AppItem[];recent:{appId:string;status:string;timestamp:string}[]};
@@ -21,7 +22,7 @@ const field = 'w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-s
 const button = 'rounded-lg border border-cyan-700 px-4 py-2 text-sm font-medium text-cyan-200 hover:bg-cyan-950 disabled:opacity-40 disabled:cursor-not-allowed';
 const tabs: {id:Tab;label:string;icon:typeof Cpu}[] = [
   {id:'chat',label:'AI chat',icon:MessageSquare},{id:'plan',label:'Planner',icon:Cpu},
-  {id:'tasks',label:'Tasks',icon:ListChecks},{id:'memory',label:'Memory',icon:Database},{id:'system',label:'System',icon:ShieldCheck},{id:'apps',label:'Applications',icon:Cpu},{id:'projects',label:'Projects',icon:ListChecks}
+  {id:'tasks',label:'Tasks',icon:ListChecks},{id:'memory',label:'Memory',icon:Database},{id:'system',label:'System',icon:ShieldCheck},{id:'apps',label:'Applications',icon:Cpu},{id:'projects',label:'Projects',icon:ListChecks},{id:'integrations',label:'Integrations',icon:Database}
 ];
 
 export default function Dashboard() {
@@ -72,7 +73,7 @@ export default function Dashboard() {
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 sm:px-8">
       <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5">
-        <div className="flex items-center gap-3"><Cpu className="h-9 w-9 text-cyan-400"/><div><h1 className="font-mono text-xl font-bold tracking-widest text-cyan-300">NEXORA / JARVIS</h1><p className="text-xs text-slate-400">LOCAL INTELLIGENCE WORKSPACE · PHASE 13</p></div></div>
+        <div className="flex items-center gap-3"><Cpu className="h-9 w-9 text-cyan-400"/><div><h1 className="font-mono text-xl font-bold tracking-widest text-cyan-300">NEXORA / JARVIS</h1><p className="text-xs text-slate-400">LOCAL INTELLIGENCE WORKSPACE · PHASE 14</p></div></div>
         <div className="flex items-center gap-2 text-xs"><ShieldCheck className="h-5 w-5 text-cyan-400"/>{connected?'Authenticated':'Disconnected'}{connected&&<button className={button} disabled={busy} onClick={disconnect}>Disconnect</button>}</div>
       </header>
       {!connected ? <section className={panel+' mx-auto max-w-lg'}>
@@ -80,13 +81,14 @@ export default function Dashboard() {
         <p className="mb-4 text-sm text-slate-400">Start the Phase 8 backend on port 8082. Enter its local access token. The token stays in page memory, not browser storage.</p>
         <form onSubmit={connect} className="space-y-3"><input type="password" aria-label="Local access token" autoComplete="off" spellCheck={false} className={field} value={token} onChange={e=>setToken(e.target.value.trim())} placeholder="64-character local token"/><button className={button} disabled={busy||!/^[a-f0-9]{64}$/i.test(token)}>{busy?'Connecting…':'Connect'}</button></form>
       </section> : <>
-        <nav className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7" aria-label="Workspace">
+        <nav className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8" aria-label="Workspace">
           {tabs.map(t=><button key={t.id} aria-pressed={tab===t.id} disabled={busy} onClick={()=>{setTab(t.id);setNotice('');setError('');if(t.id==='tasks')void run(refreshTasks);if(t.id==='memory')void run(refreshMemory);if(t.id==='system')void run(refreshCapabilities);if(t.id==='apps')void run(refreshApps);}} className={'flex items-center justify-center gap-2 rounded-lg border p-3 text-sm '+(tab===t.id?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-800 bg-slate-900 text-slate-400')}><t.icon className="h-4 w-4"/>{t.label}</button>)}
         </nav>
         {tab==='chat'&&<section className={panel}><h2 className="mb-3 text-lg font-semibold">Local AI conversation</h2><div className="mb-4 min-h-40 max-h-96 space-y-3 overflow-y-auto" aria-live="polite">{messages.length===0&&<p className="text-sm text-slate-500">Ask your local Qwen model a question.</p>}{messages.map((m,i)=><div key={i} className={'rounded-lg p-3 text-sm whitespace-pre-wrap break-words '+(m.role==='user'?'bg-cyan-950/60':'bg-slate-800')}><p className="mb-1 text-xs uppercase text-slate-400">{m.role==='user'?'You':'JARVIS'}</p>{m.text}</div>)}</div>
           <VoiceControls disabled={busy} onTranscript={setQuestion} reply={messages.filter(m=>m.role==='assistant').at(-1)?.text||''}/>
           <form className="space-y-3" onSubmit={e=>{e.preventDefault();const q=question.trim();if(!q)return;void run(async()=>{const result=await call('ask',{question:q,remember});setMessages(prev=>[...prev,{role:'user',text:q},{role:'assistant',text:result.text||''}].slice(-40) as typeof prev);setQuestion('');});}}><textarea aria-label="Question" className={field} rows={3} maxLength={1000} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Ask JARVIS…"/><label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>Use and save local memory for this question</label><button className={button} disabled={busy||!question.trim()}>{busy?'Working…':'Send question'}</button></form>
         </section>}
+        {tab==='integrations'&&<RepositoryWorkspace token={token} onPlan={value=>{setGoal(value);setDraft(null);setTab('plan');setNotice('Review the objective before generating a plan.');}}/>}
         {tab==='projects'&&<ProjectWorkspace inventory={inventory} onInventory={setInventory} disabled={busy} onPlan={value=>{setGoal(value);setDraft(null);setTab('plan');setNotice('Review the objective before generating a plan.');}}/>}
         {tab==='plan'&&<section className={panel}><h2 className="mb-3 text-lg font-semibold">Intelligent planner</h2><form className="space-y-3" onSubmit={e=>{e.preventDefault();void run(async()=>{const result=await call('plan',{goal:goal.trim()});if(!result.plan)throw new Error('No plan returned');setDraft(result.plan);});}}><textarea className={field} aria-label="Objective" rows={3} maxLength={1000} value={goal} onChange={e=>setGoal(e.target.value)} placeholder="Describe your objective"/><button className={button} disabled={busy||!goal.trim()}>Generate draft</button></form>
           {draft&&<div className="mt-5 space-y-3"><h3 className="font-semibold">{draft.goal}</h3>{draft.steps.map(s=><div className="rounded-lg border border-slate-800 p-3" key={s.id}><strong>{s.id}. {s.title}</strong><p className="mt-1 text-sm text-slate-300">{s.description}</p><p className="mt-2 text-xs text-cyan-300">Success: {s.successCriteria}</p></div>)}<button className={button} disabled={busy} onClick={()=>void run(async()=>{await call('save',{plan:draft});setDraft(null);setTab('tasks');await refreshTasks();setNotice('Draft saved for manual review.');})}>Save draft</button></div>}
