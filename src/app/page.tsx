@@ -16,7 +16,7 @@ type Recognition = {
   abort: () => void;
 };
 
-const CORE_URL = process.env.NEXT_PUBLIC_JARVIS_WS_URL || 'ws://localhost:8080/jarvis-core';
+const CORE_URL = process.env.NEXT_PUBLIC_JARVIS_WS_URL || 'ws://127.0.0.1:8080/jarvis-core';
 
 function localCoreUrl(): string {
   const url = new URL(CORE_URL);
@@ -35,6 +35,11 @@ export default function JarvisConsole() {
   const [isConnected, setIsConnected] = useState(false);
   const [connectRequested, setConnectRequested] = useState(false);
   const [systemAction, setSystemAction] = useState('STANDBY');
+  const [tokenInput, setTokenInput] = useState('');
+  const [typedCommand, setTypedCommand] = useState('');
+  const [metrics, setMetrics] = useState<{freeMemoryGiB: number; totalMemoryGiB: number; cpuCores: number} | null>(null);
+  const tokenRef = useRef('');
+  const authenticatedRef = useRef(false);
   const socketRef = useRef<WebSocket | null>(null);
   const recognitionRef = useRef<Recognition | null>(null);
 
@@ -52,9 +57,14 @@ export default function JarvisConsole() {
       return;
     }
     socketRef.current = socket;
+    authenticatedRef.current = false;
+    const authTimer = window.setTimeout(() => {
+      if (!authenticatedRef.current) socket.close(4000, 'Authentication timed out');
+    }, 6000);
     socket.onopen = () => {
-      setIsConnected(true);
-      addLog('Local JARVIS pipeline connected.');
+      socket.send(JSON.stringify({ type: 'auth', token: tokenRef.current }));
+      tokenRef.current = '';
+      addLog('Local transport connected; authenticating.');
     };
     socket.onmessage = event => {
       try {
@@ -62,8 +72,20 @@ export default function JarvisConsole() {
         const data: unknown = JSON.parse(event.data);
         if (!data || typeof data !== 'object') return;
         const packet = data as Record<string, unknown>;
-        // Telemetry is a separate frame; never treat it as speech.
-        if (packet.status === 'TELEMETRY') return;
+        if (packet.status === 'READY') {
+          authenticatedRef.current = true;
+          window.clearTimeout(authTimer);
+          setIsConnected(true);
+          addLog('Local JARVIS authentication succeeded.');
+        }
+        if (!authenticatedRef.current) return;
+        if (packet.status === 'TELEMETRY') {
+          const m = packet.metrics as Record<string, unknown> | undefined;
+          if (m && typeof m.freeMemoryGiB === 'number' && typeof m.totalMemoryGiB === 'number' && typeof m.cpuCores === 'number') {
+            setMetrics({ freeMemoryGiB: m.freeMemoryGiB, totalMemoryGiB: m.totalMemoryGiB, cpuCores: m.cpuCores });
+          }
+          return;
+        }
         if (typeof packet.text !== 'string' || !packet.text.trim()) return;
         setJarvisOpeningText(packet.text);
         if (typeof packet.action === 'string') setSystemAction(packet.action);
@@ -81,6 +103,9 @@ export default function JarvisConsole() {
     };
     socket.onerror = () => addLog('Unable to reach local JARVIS. Check the backend and port.');
     socket.onclose = () => {
+      window.clearTimeout(authTimer);
+      authenticatedRef.current = false;
+      setMetrics(null);
       setIsConnected(false);
       setConnectRequested(false);
       setSystemAction('STANDBY');
@@ -89,6 +114,10 @@ export default function JarvisConsole() {
       recognitionRef.current?.abort();
     };
     return () => {
+      window.clearTimeout(authTimer);
+      authenticatedRef.current = false;
+      tokenRef.current = '';
+      setMetrics(null);
       socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
       socket.close();
       socketRef.current = null;
@@ -119,7 +148,7 @@ export default function JarvisConsole() {
       const command = event.results[0]?.[0]?.transcript?.trim();
       if (!command) return;
       const socket = socketRef.current;
-      if (!socket || socket.readyState !== WebSocket.OPEN) {
+      if (!authenticatedRef.current || !socket || socket.readyState !== WebSocket.OPEN) {
         addLog('Command not sent: local core disconnected.');
         return;
       }
@@ -142,6 +171,30 @@ export default function JarvisConsole() {
       recognitionRef.current = null;
     };
   }, []);
+
+  const toggleConnection = () => {
+    if (connectRequested) {
+      setConnectRequested(false);
+      return;
+    }
+    if (!/^[a-f0-9]{64}$/i.test(tokenInput.trim())) {
+      addLog('Enter the local 64-character JARVIS token.');
+      return;
+    }
+    tokenRef.current = tokenInput.trim();
+    setTokenInput('');
+    setConnectRequested(true);
+  };
+
+  const submitCommand = (event: React.FormEvent) => {
+    event.preventDefault();
+    const command = typedCommand.trim();
+    const socket = socketRef.current;
+    if (!command || !authenticatedRef.current || !socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({ command }));
+    addLog('[COMMAND] ' + command);
+    setTypedCommand('');
+  };
 
   const triggerVoiceCaptureSession = () => {
     if (!isConnected) return;
@@ -175,7 +228,8 @@ export default function JarvisConsole() {
         <div className="flex flex-wrap items-center gap-2 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded text-xs">
           <Radio className={`h-3 w-3 ${isConnected ? 'text-cyan-400 animate-pulse' : 'text-rose-500'}`} />
           <span className="text-slate-400 text-[11px] font-bold uppercase tracking-wider">{isConnected ? 'Neural Sync Active' : connectRequested ? 'Connecting' : 'Offline State'}</span>
-          <button type="button" onClick={() => setConnectRequested(value => !value)} className="rounded border border-slate-700 px-2 py-1 hover:border-cyan-400 focus-visible:outline focus-visible:outline-cyan-400">{connectRequested ? 'Disconnect' : 'Connect local core'}</button>
+          {!connectRequested && <input type="password" aria-label="Local JARVIS token" autoComplete="off" spellCheck={false} placeholder="Local access token" value={tokenInput} onChange={event => setTokenInput(event.target.value)} className="min-w-0 max-w-48 rounded bg-slate-950 border border-slate-700 px-2 py-1" />}
+          <button type="button" onClick={toggleConnection} className="rounded border border-slate-700 px-2 py-1 hover:border-cyan-400 focus-visible:outline focus-visible:outline-cyan-400">{connectRequested ? 'Disconnect' : 'Connect local core'}</button>
         </div>
       </header>
 
@@ -213,9 +267,14 @@ export default function JarvisConsole() {
         {/* Dynamic Thought Ticker Text Card */}
         <div className="w-full max-w-xl text-center bg-slate-900/40 border border-slate-900 p-4 rounded-xl min-h-16 flex items-center justify-center">
           <p aria-live="polite" className={`text-xs tracking-wide leading-relaxed font-sans ${systemAction === "LISTENING" ? 'text-cyan-300 italic' : 'text-slate-300'}`}>
-            "{jarvisThought}"
+            {jarvisThought}
           </p>
         </div>
+        <form onSubmit={submitCommand} className="flex w-full max-w-xl gap-2">
+          <input aria-label="Type command" maxLength={500} disabled={!isConnected} placeholder="Try system status, current time or help" value={typedCommand} onChange={event => setTypedCommand(event.target.value)} className="flex-1 min-w-0 rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-sm disabled:opacity-50" />
+          <button type="submit" disabled={!isConnected || !typedCommand.trim()} className="rounded-lg border border-cyan-600 px-3 text-sm disabled:opacity-50">Send</button>
+        </form>
+        {metrics && <div aria-label="System metrics" className="flex flex-wrap gap-4 text-xs text-cyan-300"><span>CPU cores: {metrics.cpuCores}</span><span>Free RAM: {metrics.freeMemoryGiB} / {metrics.totalMemoryGiB} GiB</span></div>}
       </section>
 
       {/* MATRIX TERMINAL ACTIVITY FEED CONTAINER */}
