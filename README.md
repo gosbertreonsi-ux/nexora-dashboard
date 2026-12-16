@@ -12,3 +12,7 @@ Open http://127.0.0.1:3010. Enter the same local token generated for JARVIS. The
 Features: typed local AI chat, opt-in memory, structured planning, save/approve/start/manual completion/cancel/remove plans, memory count and deletion. No native execution. Voice/WebSocket and Gravity integration remain pending. Docker and PostgreSQL are not required for this workspace.
 
 Run npm.cmd run lint, npx.cmd tsc --noEmit and npm.cmd run build. Dependency security upgrades are required before production. Run only on loopback. Local end-to-end Windows testing remains required.
+
+## Phase 10 diagnostics
+
+The System tab lists the fixed backend capability registry and can read local resources, OS and clock information. Requires the Phase 10 backend (implementationPhase: 10). Existing phase: 8 API compatibility is retained. No native execution, file access, or application launching is enabled.
