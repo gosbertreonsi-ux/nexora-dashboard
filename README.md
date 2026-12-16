@@ -20,3 +20,7 @@ The System tab lists the fixed backend capability registry and can read local re
 ## Phase 11 approved applications
 
 The Applications tab lists Notepad and Calculator from the local backend. Launching is off by default. On Windows, start the Phase 11 core with JARVIS_APP_LAUNCH_ENABLED=1 if you want to test this feature. Click Request launch, review the expiring confirmation, then click Confirm launch. The API reports a launch request, not proof a window opened. The recent request list is in memory. No arbitrary command, argument, path or automated AI launch is available. Live Windows testing required.
+
+## Phase 12 voice assistant
+
+Voice controls in AI Chat support one-phrase browser speech recognition (English or Kiswahili, depending on browser support) and optional speech playback using installed local system voices only. Microphone permission and explicit opt-in are required before each session; the user starts recognition manually. Browser recognition may process audio remotely, so it is not guaranteed offline. Nexora does not record audio. Transcripts populate the editable question field and require Send question; voice cannot trigger applications or tasks. Microphone and playback stop when leaving Chat, disconnecting, or starting a request. Local voice availability varies by Windows language packs and browser. Typed chat always remains available. Manual tests: deny permission, stop recording, edit transcript, send, read and stop reply, switch tabs while listening, disconnect, and test unsupported browsers. No new backend or packages required.

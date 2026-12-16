@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import VoiceControls from './voice-controls';
 import { Cpu, MessageSquare, ListChecks, Database, ShieldCheck } from 'lucide-react';
 
 type Step = {id:number;title:string;description:string;successCriteria:string;status:string};
@@ -68,7 +69,7 @@ export default function Dashboard() {
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 sm:px-8">
       <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5">
-        <div className="flex items-center gap-3"><Cpu className="h-9 w-9 text-cyan-400"/><div><h1 className="font-mono text-xl font-bold tracking-widest text-cyan-300">NEXORA / JARVIS</h1><p className="text-xs text-slate-400">LOCAL INTELLIGENCE WORKSPACE · PHASE 11</p></div></div>
+        <div className="flex items-center gap-3"><Cpu className="h-9 w-9 text-cyan-400"/><div><h1 className="font-mono text-xl font-bold tracking-widest text-cyan-300">NEXORA / JARVIS</h1><p className="text-xs text-slate-400">LOCAL INTELLIGENCE WORKSPACE · PHASE 12</p></div></div>
         <div className="flex items-center gap-2 text-xs"><ShieldCheck className="h-5 w-5 text-cyan-400"/>{connected?'Authenticated':'Disconnected'}{connected&&<button className={button} disabled={busy} onClick={disconnect}>Disconnect</button>}</div>
       </header>
       {!connected ? <section className={panel+' mx-auto max-w-lg'}>
@@ -80,6 +81,7 @@ export default function Dashboard() {
           {tabs.map(t=><button key={t.id} aria-pressed={tab===t.id} disabled={busy} onClick={()=>{setTab(t.id);setNotice('');setError('');if(t.id==='tasks')void run(refreshTasks);if(t.id==='memory')void run(refreshMemory);if(t.id==='system')void run(refreshCapabilities);if(t.id==='apps')void run(refreshApps);}} className={'flex items-center justify-center gap-2 rounded-lg border p-3 text-sm '+(tab===t.id?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-800 bg-slate-900 text-slate-400')}><t.icon className="h-4 w-4"/>{t.label}</button>)}
         </nav>
         {tab==='chat'&&<section className={panel}><h2 className="mb-3 text-lg font-semibold">Local AI conversation</h2><div className="mb-4 min-h-40 max-h-96 space-y-3 overflow-y-auto" aria-live="polite">{messages.length===0&&<p className="text-sm text-slate-500">Ask your local Qwen model a question.</p>}{messages.map((m,i)=><div key={i} className={'rounded-lg p-3 text-sm whitespace-pre-wrap break-words '+(m.role==='user'?'bg-cyan-950/60':'bg-slate-800')}><p className="mb-1 text-xs uppercase text-slate-400">{m.role==='user'?'You':'JARVIS'}</p>{m.text}</div>)}</div>
+          <VoiceControls disabled={busy} onTranscript={setQuestion} reply={messages.filter(m=>m.role==='assistant').at(-1)?.text||''}/>
           <form className="space-y-3" onSubmit={e=>{e.preventDefault();const q=question.trim();if(!q)return;void run(async()=>{const result=await call('ask',{question:q,remember});setMessages(prev=>[...prev,{role:'user',text:q},{role:'assistant',text:result.text||''}].slice(-40) as typeof prev);setQuestion('');});}}><textarea aria-label="Question" className={field} rows={3} maxLength={1000} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Ask JARVIS…"/><label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>Use and save local memory for this question</label><button className={button} disabled={busy||!question.trim()}>{busy?'Working…':'Send question'}</button></form>
         </section>}
         {tab==='plan'&&<section className={panel}><h2 className="mb-3 text-lg font-semibold">Intelligent planner</h2><form className="space-y-3" onSubmit={e=>{e.preventDefault();void run(async()=>{const result=await call('plan',{goal:goal.trim()});if(!result.plan)throw new Error('No plan returned');setDraft(result.plan);});}}><textarea className={field} aria-label="Objective" rows={3} maxLength={1000} value={goal} onChange={e=>setGoal(e.target.value)} placeholder="Describe your objective"/><button className={button} disabled={busy||!goal.trim()}>Generate draft</button></form>
