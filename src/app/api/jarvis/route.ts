@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
     if (!health.ok || state.service !== 'nexora-jarvis' || state.phase !== 8 || state.features?.tasks !== true || state.features?.nativeExecution !== false)
       return response({error:'Start the Phase 8 secure JARVIS core on port 8082'},503);
     const result = await fetch(core + path, {
-      method, headers:{Authorization:auth,'Content-Type':'application/json'},
+      method, headers:{Authorization:auth,...(body === undefined ? {} : {'Content-Type':'application/json'})},
       ...(body === undefined ? {} : {body:JSON.stringify(body)}),
       cache:'no-store', redirect:'error', signal:AbortSignal.timeout(125000)
     });
