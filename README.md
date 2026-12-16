@@ -1,38 +1,14 @@
-# NEXORA Gravity — Dashboard
+# Nexora Dashboard — Phase 9 workspace
 
-Next.js / TypeScript command console for the local JARVIS core.
-
-## Services
-
-| Service | Repository | Local address |
-| --- | --- | --- |
-| Dashboard | [nexora-dashboard](https://github.com/gosbertreonsi-ux/nexora-dashboard) | http://127.0.0.1:3010 |
-| JARVIS | [nexora-jarvis](https://github.com/gosbertreonsi-ux/nexora-jarvis) | ws://127.0.0.1:8080/jarvis-core |
-| Gravity enterprise engine | [nexora-gravity](https://github.com/gosbertreonsi-ux/nexora-gravity) | http://localhost:8081 (separate service) |
-
-Gravity is not yet integrated into this dashboard. Docker is not required for running the dashboard alone.
-
-## Windows development (PowerShell)
-
-Use a maintained Node.js release compatible with the locked dependencies (Node 22 recommended).
+This recovery branch uses the local HTTP task and AI APIs instead of the legacy WebSocket interface. The original design remains in Git history. Start the Phase 8 secure JARVIS branch on 127.0.0.1:8082 with a local token. Then run the dashboard:
 
 ```powershell
-npm.cmd ci
-if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
+npm.cmd ci --include=dev
 npm.cmd run dev -- --hostname 127.0.0.1 --port 3010
 ```
 
-Open http://127.0.0.1:3010. The dashboard starts offline. Use only the JARVIS feature/secure-local-core branch, which requires a 64-character hexadecimal token generated locally. Paste it into the password field, click Connect local core, and clear the clipboard. The dashboard marks the session connected only after READY. Never use the original unauthenticated native-control backend. No remote access or production deployment is supported by this configuration.
+Open http://127.0.0.1:3010. Enter the same local token generated for JARVIS. The dashboard verifies the expected backend phase and authenticates by listing tasks. Tokens are kept in React state only, never localStorage or environment files. Disconnect clears the session. The same-origin API accepts only fixed loopback hosts/origins and allowlisted operations against 127.0.0.1:8082. No remote deployment is supported.
 
-The public WebSocket configuration accepts only localhost, 127.0.0.1 or ::1 and contains no credentials. Use the Connect local core button after the secured backend is running. Microphone commands are enabled only when connected. The browser's speech-recognition service may process audio externally depending on the browser.
+Features: typed local AI chat, opt-in memory, structured planning, save/approve/start/manual completion/cancel/remove plans, memory count and deletion. No native execution. Voice/WebSocket and Gravity integration remain pending. Docker and PostgreSQL are not required for this workspace.
 
-## Checks
-
-```powershell
-npm.cmd run lint
-npx.cmd tsc --noEmit
-npm.cmd run build
-npm.cmd audit
-```
-
-The locked Next.js version is retained for recovery; review and update dependencies before deployment. The dashboard shows read-only RAM and CPU core telemetry without synthesizing it. Typed and microphone commands are supported after authentication. Enterprise authentication is a separate future task. Do not store production API keys in browser storage or NEXT_PUBLIC environment variables.
+Run npm.cmd run lint, npx.cmd tsc --noEmit and npm.cmd run build. Dependency security upgrades are required before production. Run only on loopback. Local end-to-end Windows testing remains required.
