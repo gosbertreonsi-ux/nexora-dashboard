@@ -78,12 +78,12 @@ export default function Dashboard() {
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 sm:px-8">
       <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5">
-        <div className="flex items-center gap-3"><Cpu className="h-9 w-9 text-cyan-400"/><div><h1 className="font-mono text-xl font-bold tracking-widest text-cyan-300">NEXORA / JARVIS</h1><p className="text-xs text-slate-400">LOCAL INTELLIGENCE WORKSPACE · PHASE 17</p></div></div>
+        <div className="flex items-center gap-3"><Cpu className="h-9 w-9 text-cyan-400"/><div><h1 className="font-mono text-xl font-bold tracking-widest text-cyan-300">NEXORA / JARVIS</h1><p className="text-xs text-slate-400">LOCAL INTELLIGENCE WORKSPACE · PHASE 18</p></div></div>
         <div className="flex items-center gap-2 text-xs"><Link href="/accounts" className={button}>Accounts</Link><ShieldCheck className="h-5 w-5 text-cyan-400"/>{connected?'Authenticated':'Disconnected'}{connected&&<button className={button} disabled={busy} onClick={disconnect}>Disconnect</button>}</div>
       </header>
       {!connected ? <section className={panel+' mx-auto max-w-lg'}>
         <h2 className="mb-2 text-lg font-semibold">Connect secured local core</h2>
-        <p className="mb-4 text-sm text-slate-400">Start the Phase 8 backend on port 8082. Enter its local access token. The token stays in page memory, not browser storage.</p>
+        <p className="mb-4 text-sm text-slate-400">Start the compatible secured JARVIS backend on port 8082. Enter its local access token. The token stays in page memory, not browser storage.</p>
         <form onSubmit={connect} className="space-y-3"><input type="password" aria-label="Local access token" autoComplete="off" spellCheck={false} className={field} value={token} onChange={e=>setToken(e.target.value.trim())} placeholder="64-character local token"/><button className={button} disabled={busy||!/^[a-f0-9]{64}$/i.test(token)}>{busy?'Connecting…':'Connect'}</button></form>
       </section> : <>
         <nav className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-10" aria-label="Workspace">
