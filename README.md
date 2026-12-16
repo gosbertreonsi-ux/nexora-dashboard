@@ -32,3 +32,7 @@ Projects tab uses the browser directory picker with explicit user selection. Onl
 ## Phase 14: GitHub public repository integration
 
 Open Integrations, enter owner/repository or an HTTPS GitHub repository URL, and click Inspect repository. Requires the authenticated local core, internet access, and GitHub's unauthenticated REST API. Only fixed GET requests to api.github.com are used; the local JARVIS token is never forwarded to GitHub. Returns public metadata, up to ten open issues sampled from 30 entries (excluding pull requests), and up to ten workflow runs. Unavailable secondary results are shown separately. No credentials, private repositories, writes, persistent external data, or automatic monitoring. GitHub rate limits apply; a local five-second cooldown also applies. Prepare review plan transfers only summary counts into an editable goal. Live integration testing is required; CI tests identifier validation and response projection.
+
+## Phase 15: Gravity status
+
+The Gravity tab checks the separate read-only status service from nexora-gravity branch feature/local-status-recovery at http://127.0.0.1:8081. It requires local JARVIS authentication, sends no token to Gravity and displays service reachability, optional PostgreSQL connectivity and expected table presence. It does not expose row data, credentials, migrations or enterprise functionality. Without PostgreSQL, the status service is still usable and displays Not configured. Centralized persistence and multi-user accounts remain future work.
