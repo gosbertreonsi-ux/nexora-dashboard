@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import VoiceControls from './voice-controls';
 import ProjectWorkspace from './project-workspace';
 import RepositoryWorkspace from './repository-workspace';
@@ -74,8 +75,8 @@ export default function Dashboard() {
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 sm:px-8">
       <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5">
-        <div className="flex items-center gap-3"><Cpu className="h-9 w-9 text-cyan-400"/><div><h1 className="font-mono text-xl font-bold tracking-widest text-cyan-300">NEXORA / JARVIS</h1><p className="text-xs text-slate-400">LOCAL INTELLIGENCE WORKSPACE · PHASE 15</p></div></div>
-        <div className="flex items-center gap-2 text-xs"><ShieldCheck className="h-5 w-5 text-cyan-400"/>{connected?'Authenticated':'Disconnected'}{connected&&<button className={button} disabled={busy} onClick={disconnect}>Disconnect</button>}</div>
+        <div className="flex items-center gap-3"><Cpu className="h-9 w-9 text-cyan-400"/><div><h1 className="font-mono text-xl font-bold tracking-widest text-cyan-300">NEXORA / JARVIS</h1><p className="text-xs text-slate-400">LOCAL INTELLIGENCE WORKSPACE · PHASE 16</p></div></div>
+        <div className="flex items-center gap-2 text-xs"><Link href="/accounts" className={button}>Accounts</Link><ShieldCheck className="h-5 w-5 text-cyan-400"/>{connected?'Authenticated':'Disconnected'}{connected&&<button className={button} disabled={busy} onClick={disconnect}>Disconnect</button>}</div>
       </header>
       {!connected ? <section className={panel+' mx-auto max-w-lg'}>
         <h2 className="mb-2 text-lg font-semibold">Connect secured local core</h2>

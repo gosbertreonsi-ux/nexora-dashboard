@@ -36,3 +36,7 @@ Open Integrations, enter owner/repository or an HTTPS GitHub repository URL, and
 ## Phase 15: Gravity status
 
 The Gravity tab checks the separate read-only status service from nexora-gravity branch feature/local-status-recovery at http://127.0.0.1:8081. It requires local JARVIS authentication, sends no token to Gravity and displays service reachability, optional PostgreSQL connectivity and expected table presence. It does not expose row data, credentials, migrations or enterprise functionality. Without PostgreSQL, the status service is still usable and displays Not configured. Centralized persistence and multi-user accounts remain future work.
+
+## Phase 16 local accounts
+
+Open /accounts or Accounts in the dashboard. Requires the separate Gravity account service with GRAVITY_ACCOUNTS_ENABLED=1 and a locally initialized admin. The portal supports login, logout, member creation, listing and disable/revocation by administrators. Account bearer tokens stay in page state and are forwarded only to Gravity; JARVIS owner tokens are never accepted as account sessions. Members cannot access shared projects or AI through this portal yet. Account data is stored locally as salted password hashes, not PostgreSQL. No public registration, remote hosting or password recovery. Browser and live Windows testing required.
