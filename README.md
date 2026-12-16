@@ -16,3 +16,7 @@ Run npm.cmd run lint, npx.cmd tsc --noEmit and npm.cmd run build. Dependency sec
 ## Phase 10 diagnostics
 
 The System tab lists the fixed backend capability registry and can read local resources, OS and clock information. Requires the Phase 10 backend (implementationPhase: 10). Existing phase: 8 API compatibility is retained. No native execution, file access, or application launching is enabled.
+
+## Phase 11 approved applications
+
+The Applications tab lists Notepad and Calculator from the local backend. Launching is off by default. On Windows, start the Phase 11 core with JARVIS_APP_LAUNCH_ENABLED=1 if you want to test this feature. Click Request launch, review the expiring confirmation, then click Confirm launch. The API reports a launch request, not proof a window opened. The recent request list is in memory. No arbitrary command, argument, path or automated AI launch is available. Live Windows testing required.

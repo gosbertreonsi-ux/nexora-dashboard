@@ -6,16 +6,19 @@ import { Cpu, MessageSquare, ListChecks, Database, ShieldCheck } from 'lucide-re
 type Step = {id:number;title:string;description:string;successCriteria:string;status:string};
 type Plan = {goal:string;status:string;steps:Step[];executionEnabled:false};
 type Task = Plan & {id:string;version:number;completionSource:string};
-type Tab = 'chat'|'plan'|'tasks'|'memory'|'system';
+type Tab = 'chat'|'plan'|'tasks'|'memory'|'system'|'apps';
+type AppItem = {id:string;label:string;description:string};
+type AppTicket = {ticketId:string;appId:string;label:string;expiresAt:string};
+type AppStatus = {enabled:boolean;applications:AppItem[];recent:{appId:string;status:string;timestamp:string}[]};
 type Capability = {id:string;label:string;description:string;available:boolean;access:string};
-type Reply = {error?:string;text?:string;tasks?:Task[];plan?:Plan;enabled?:boolean;messages?:number;capabilities?:Capability[];result?:Record<string,unknown>};
+type Reply = {error?:string;text?:string;tasks?:Task[];plan?:Plan;enabled?:boolean;messages?:number;capabilities?:Capability[];result?:Record<string,unknown>;applications?:AppItem[];recent?:AppStatus['recent'];ticketId?:string;appId?:string;label?:string;expiresAt?:string};
 
 const panel = 'rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-6';
 const field = 'w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm focus:border-cyan-500 focus:outline-none';
 const button = 'rounded-lg border border-cyan-700 px-4 py-2 text-sm font-medium text-cyan-200 hover:bg-cyan-950 disabled:opacity-40 disabled:cursor-not-allowed';
 const tabs: {id:Tab;label:string;icon:typeof Cpu}[] = [
   {id:'chat',label:'AI chat',icon:MessageSquare},{id:'plan',label:'Planner',icon:Cpu},
-  {id:'tasks',label:'Tasks',icon:ListChecks},{id:'memory',label:'Memory',icon:Database},{id:'system',label:'System',icon:ShieldCheck}
+  {id:'tasks',label:'Tasks',icon:ListChecks},{id:'memory',label:'Memory',icon:Database},{id:'system',label:'System',icon:ShieldCheck},{id:'apps',label:'Applications',icon:Cpu}
 ];
 
 export default function Dashboard() {
@@ -33,6 +36,8 @@ export default function Dashboard() {
   const [tasks,setTasks] = useState<Task[]>([]);
   const [capabilities,setCapabilities] = useState<Capability[]>([]);
   const [diagnostic,setDiagnostic] = useState<{label:string;result:Record<string,unknown>}|null>(null);
+  const [apps,setApps] = useState<AppStatus|null>(null);
+  const [ticket,setTicket] = useState<AppTicket|null>(null);
   const [memory,setMemory] = useState<{enabled:boolean;messages:number}|null>(null);
 
   async function call(operation:string, data:Record<string,unknown> = {}):Promise<Reply> {
@@ -53,16 +58,17 @@ export default function Dashboard() {
   }
   function disconnect() {
     setConnected(false);setToken('');setMessages([]);setQuestion('');setRemember(false);
-    setGoal('');setDraft(null);setTasks([]);setMemory(null);setCapabilities([]);setDiagnostic(null);setError('');setNotice('');
+    setGoal('');setDraft(null);setTasks([]);setMemory(null);setCapabilities([]);setDiagnostic(null);setApps(null);setTicket(null);setError('');setNotice('');
   }
   async function refreshTasks() {const result=await call('tasks');setTasks(result.tasks||[]);}
+  async function refreshApps() {const result=await call('apps');setApps({enabled:result.enabled===true,applications:result.applications||[],recent:result.recent||[]});}
   async function refreshCapabilities() {const result=await call('capabilities');setCapabilities(result.capabilities||[]);}
   async function refreshMemory() {const result=await call('memory');setMemory({enabled:result.enabled===true,messages:result.messages||0});}
 
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 sm:px-8">
       <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5">
-        <div className="flex items-center gap-3"><Cpu className="h-9 w-9 text-cyan-400"/><div><h1 className="font-mono text-xl font-bold tracking-widest text-cyan-300">NEXORA / JARVIS</h1><p className="text-xs text-slate-400">LOCAL INTELLIGENCE WORKSPACE · PHASE 9</p></div></div>
+        <div className="flex items-center gap-3"><Cpu className="h-9 w-9 text-cyan-400"/><div><h1 className="font-mono text-xl font-bold tracking-widest text-cyan-300">NEXORA / JARVIS</h1><p className="text-xs text-slate-400">LOCAL INTELLIGENCE WORKSPACE · PHASE 11</p></div></div>
         <div className="flex items-center gap-2 text-xs"><ShieldCheck className="h-5 w-5 text-cyan-400"/>{connected?'Authenticated':'Disconnected'}{connected&&<button className={button} disabled={busy} onClick={disconnect}>Disconnect</button>}</div>
       </header>
       {!connected ? <section className={panel+' mx-auto max-w-lg'}>
@@ -70,8 +76,8 @@ export default function Dashboard() {
         <p className="mb-4 text-sm text-slate-400">Start the Phase 8 backend on port 8082. Enter its local access token. The token stays in page memory, not browser storage.</p>
         <form onSubmit={connect} className="space-y-3"><input type="password" aria-label="Local access token" autoComplete="off" spellCheck={false} className={field} value={token} onChange={e=>setToken(e.target.value.trim())} placeholder="64-character local token"/><button className={button} disabled={busy||!/^[a-f0-9]{64}$/i.test(token)}>{busy?'Connecting…':'Connect'}</button></form>
       </section> : <>
-        <nav className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Workspace">
-          {tabs.map(t=><button key={t.id} aria-pressed={tab===t.id} disabled={busy} onClick={()=>{setTab(t.id);setNotice('');setError('');if(t.id==='tasks')void run(refreshTasks);if(t.id==='memory')void run(refreshMemory);if(t.id==='system')void run(refreshCapabilities);}} className={'flex items-center justify-center gap-2 rounded-lg border p-3 text-sm '+(tab===t.id?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-800 bg-slate-900 text-slate-400')}><t.icon className="h-4 w-4"/>{t.label}</button>)}
+        <nav className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-6" aria-label="Workspace">
+          {tabs.map(t=><button key={t.id} aria-pressed={tab===t.id} disabled={busy} onClick={()=>{setTab(t.id);setNotice('');setError('');if(t.id==='tasks')void run(refreshTasks);if(t.id==='memory')void run(refreshMemory);if(t.id==='system')void run(refreshCapabilities);if(t.id==='apps')void run(refreshApps);}} className={'flex items-center justify-center gap-2 rounded-lg border p-3 text-sm '+(tab===t.id?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-800 bg-slate-900 text-slate-400')}><t.icon className="h-4 w-4"/>{t.label}</button>)}
         </nav>
         {tab==='chat'&&<section className={panel}><h2 className="mb-3 text-lg font-semibold">Local AI conversation</h2><div className="mb-4 min-h-40 max-h-96 space-y-3 overflow-y-auto" aria-live="polite">{messages.length===0&&<p className="text-sm text-slate-500">Ask your local Qwen model a question.</p>}{messages.map((m,i)=><div key={i} className={'rounded-lg p-3 text-sm whitespace-pre-wrap break-words '+(m.role==='user'?'bg-cyan-950/60':'bg-slate-800')}><p className="mb-1 text-xs uppercase text-slate-400">{m.role==='user'?'You':'JARVIS'}</p>{m.text}</div>)}</div>
           <form className="space-y-3" onSubmit={e=>{e.preventDefault();const q=question.trim();if(!q)return;void run(async()=>{const result=await call('ask',{question:q,remember});setMessages(prev=>[...prev,{role:'user',text:q},{role:'assistant',text:result.text||''}].slice(-40) as typeof prev);setQuestion('');});}}><textarea aria-label="Question" className={field} rows={3} maxLength={1000} value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Ask JARVIS…"/><label className="flex items-center gap-2 text-sm text-slate-300"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/>Use and save local memory for this question</label><button className={button} disabled={busy||!question.trim()}>{busy?'Working…':'Send question'}</button></form>
@@ -86,12 +92,16 @@ export default function Dashboard() {
           {['draft','approved','in_progress'].includes(t.status)&&<button className={button} disabled={busy} onClick={()=>{if(window.confirm('Cancel this plan?'))void run(async()=>{await call('transition',{id:t.id,action:'cancel',expectedVersion:t.version});await refreshTasks();});}}>Cancel</button>}
           {['completed','cancelled'].includes(t.status)&&<button className={button} disabled={busy} onClick={()=>{if(window.confirm('Remove this saved plan?'))void run(async()=>{await call('remove',{id:t.id,version:t.version});await refreshTasks();});}}>Remove</button>}
         </div></article>)}</section>}
-        {tab==='system'&&<section className={panel}><div className="mb-4 flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">System capabilities</h2><button className={button} disabled={busy} onClick={()=>void run(refreshCapabilities)}>Refresh</button></div><p className="mb-4 text-sm text-slate-400">Read-only local diagnostics. Application launching and file operations are not enabled.</p><div className="space-y-3">{capabilities.map(c=><article key={c.id} className="rounded-lg border border-slate-800 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{c.label}</strong><span className="text-xs text-slate-400">{c.available?'Read-only':'Disabled'}</span></div><p className="my-2 text-sm text-slate-400">{c.description}</p><button className={button} disabled={busy||!c.available} onClick={()=>void run(async()=>{const result=await call('diagnostics',{capabilityId:c.id});setDiagnostic({label:c.label,result:result.result||{}});})}>Read diagnostics</button></article>)}</div>{diagnostic&&<div className="mt-4 rounded-lg bg-slate-950 p-4" aria-live="polite"><h3 className="mb-2 font-semibold">{diagnostic.label}</h3><dl className="space-y-2 text-sm">{Object.entries(diagnostic.result).map(([key,value])=><div key={key} className="flex flex-wrap justify-between gap-2"><dt className="text-slate-400">{key}</dt><dd className="break-all">{String(value)}</dd></div>)}</dl></div>}</section>}
+        {tab==='system'&&<section className={panel}><div className="mb-4 flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">System capabilities</h2><button className={button} disabled={busy} onClick={()=>void run(refreshCapabilities)}>Refresh</button></div><p className="mb-4 text-sm text-slate-400">Read-only diagnostics. For approved application launching, use the Applications tab. File operations are not enabled.</p><div className="space-y-3">{capabilities.map(c=><article key={c.id} className="rounded-lg border border-slate-800 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong>{c.label}</strong><span className="text-xs text-slate-400">{c.available?c.access:'Disabled'}</span></div><p className="my-2 text-sm text-slate-400">{c.description}</p><button className={button} disabled={busy||!c.available||c.access!=='read-only'} onClick={()=>void run(async()=>{const result=await call('diagnostics',{capabilityId:c.id});setDiagnostic({label:c.label,result:result.result||{}});})}>Read diagnostics</button></article>)}</div>{diagnostic&&<div className="mt-4 rounded-lg bg-slate-950 p-4" aria-live="polite"><h3 className="mb-2 font-semibold">{diagnostic.label}</h3><dl className="space-y-2 text-sm">{Object.entries(diagnostic.result).map(([key,value])=><div key={key} className="flex flex-wrap justify-between gap-2"><dt className="text-slate-400">{key}</dt><dd className="break-all">{String(value)}</dd></div>)}</dl></div>}</section>}
+        {tab==='apps'&&<section className={panel}><div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-semibold">Approved applications</h2><button className={button} disabled={busy} onClick={()=>void run(refreshApps)}>Refresh</button></div><p className="mb-4 text-sm text-slate-400">Only two fixed Windows applications are supported. Every launch requires your separate confirmation. No AI or task can launch applications.</p>{apps&&!apps.enabled&&<p className="mb-4 text-sm text-amber-300">Application launching is disabled in the local backend.</p>}
+        {apps?.applications.map(a=><article key={a.id} className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 p-3"><div><strong>{a.label}</strong><p className="text-sm text-slate-400">{a.description}</p></div><button className={button} disabled={busy||!apps.enabled||!!ticket} onClick={()=>void run(async()=>{const result=await call('prepare-app',{appId:a.id});if(!result.ticketId||!result.label||!result.appId||!result.expiresAt)throw new Error('No valid confirmation ticket');setTicket({ticketId:result.ticketId,appId:result.appId,label:result.label,expiresAt:result.expiresAt});})}>Request launch</button></article>)}
+        {ticket&&<div className="my-4 rounded-lg border border-cyan-700 p-4" role="group" aria-label="Application launch confirmation"><h3 className="mb-2 font-semibold">Open {ticket.label} on this computer?</h3><p className="mb-3 text-xs text-slate-400">Confirmation expires at {new Date(ticket.expiresAt).toLocaleTimeString()}. No app has been opened yet.</p><div className="flex flex-wrap gap-2"><button className={button} disabled={busy} onClick={()=>void run(async()=>{const current=ticket;setTicket(null);const result=await call('confirm-app',{ticketId:current.ticketId,approved:true});setNotice(result.text||'Launch requested. Check the Windows desktop.');await refreshApps();})}>Confirm launch</button><button className={button} disabled={busy} onClick={()=>void run(async()=>{const current=ticket;setTicket(null);await call('cancel-app',{ticketId:current.ticketId});setNotice('Launch request cancelled.');})}>Cancel</button></div></div>}
+        <h3 className="mt-5 mb-2 text-sm font-semibold">Recent launch requests</h3>{apps?.recent.length?apps.recent.map((entry,i)=><p key={i} className="text-sm text-slate-400">{entry.appId} · {entry.status} · {new Date(entry.timestamp).toLocaleTimeString()}</p>):<p className="text-xs text-slate-500">No recent requests.</p>}</section>}
         {tab==='memory'&&<section className={panel}><h2 className="mb-3 text-lg font-semibold">Local conversation memory</h2><p className="mb-4 text-sm text-slate-400">Optional plaintext history on your computer. Do not save secrets. Clearing this history does not clear task plans.</p><p className="mb-4 text-sm">{memory? (memory.enabled?'Enabled · '+memory.messages+' saved messages':'Disabled on backend'):'Status not loaded'}</p><div className="flex flex-wrap gap-2"><button className={button} disabled={busy} onClick={()=>void run(refreshMemory)}>Refresh</button><button className={button} disabled={busy||!memory?.enabled} onClick={()=>{if(window.confirm('Clear saved conversation history?'))void run(async()=>{await call('clear-memory');await refreshMemory();setNotice('Saved conversation history cleared.');});}}>Clear memory</button></div></section>}
       </>}
       {error&&<p role="alert" className="mt-4 rounded-lg border border-rose-900 p-3 text-sm text-rose-300">{error}</p>}
       {notice&&<p role="status" className="mt-4 text-sm text-cyan-300">{notice}</p>}
-      <footer className="mt-8 border-t border-slate-800 pt-4 text-xs text-slate-500">Local-only development. Plans track human-confirmed work; native execution is disabled. No cloud AI configured.</footer>
+      <footer className="mt-8 border-t border-slate-800 pt-4 text-xs text-slate-500">Local-only development. Plans track human-confirmed work; arbitrary command execution is disabled. No cloud AI configured.</footer>
     </main>
   );
 }
