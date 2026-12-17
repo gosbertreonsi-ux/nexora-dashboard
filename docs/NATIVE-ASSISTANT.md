@@ -28,3 +28,7 @@ Stop the listener, then run `-MicTest` for an isolated 25-second microphone/reco
 ## Continuous recognition stages
 
 Wake and command stages now use bounded asynchronous multiple recognition, matching the working microphone test. The assistant waits for recognition cancellation to complete before detaching the microphone and speaking or executing a fixed action. The command stage has a 40-second window and a visible COMMAND READY indicator; say TIME or SYSTEM CHECK as short read-only aliases. JARVIS TIME and JARVIS HELP are direct read-only phrases even from wake mode. Other commands still require wake, their existing confidence thresholds and any existing confirmation. TraceSpeech reports accepted/rejected fixed phrases and peak audio levels. Actual hardware behavior requires local validation.
+
+## Recognition refinement
+
+Use HELP ME, TELL ME THE TIME, or SYSTEM CHECK after wake; JARVIS HELP ME, JARVIS COMMANDS, and JARVIS SYSTEM CHECK also work directly. The awake grammar now excludes disabled features. Safe read-only phrases accept confidence >=0.55, direct prefixed read-only phrases >=0.60, and question/note input requests >=0.60. All other command thresholds and the separate action confirmation threshold remain 0.85. Note saving still requires confirmation; no rejected hypothesis is executed. Windows engine-level recognition rejections can still occur; local acoustic tests are needed. TraceSpeech lists enabled phrases without logging free-form dictation.
