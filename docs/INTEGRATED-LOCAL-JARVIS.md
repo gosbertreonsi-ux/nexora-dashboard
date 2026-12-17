@@ -23,7 +23,7 @@ Set-ExecutionPolicy -Scope Process RemoteSigned -Force
 & "$HOME\Nexora-Preview\Start-Jarvis-Integrated.ps1" -PrepareWhisper
 ```
 
-The default model is multilingual Whisper Small, CPU int8, English decoding; it needs the model files in the existing Whisper cache and may download hundreds of MB during this explicitly requested preparation. No audio is sent or captured. The existing base.en model can be selected with `-WhisperModel base.en`. Preparation doesn't install or update Python packages. A missing virtual environment or missing model is an explicit error, not an online recognition fallback.
+The default model is multilingual Whisper Small, CPU int8, English decoding; it needs the model files in the existing Whisper cache and may download hundreds of MB during this explicitly requested preparation. No audio is sent or captured. The existing base.en model can be selected with `-WhisperModel base.en`. Preparation checks the existing snapshot and downloads missing model files sequentially using the Hugging Face cache, with Xet and high-speed transfer disabled for lower resource use. It does not import CTranslate2, construct the model, verify speech recognition or prove that the machine has enough RAM to start inference. The selected model loads only when the listener starts, using two CPU threads. If Small cannot load, explicitly choose base.en, Native or Keyboard; no automatic engine change occurs. Preparation doesn't install or update Python packages. A missing virtual environment or missing model is an explicit error, not an online recognition fallback.
 
 ## One launch, when ready to test
 
