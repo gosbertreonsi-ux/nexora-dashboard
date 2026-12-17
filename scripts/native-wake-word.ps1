@@ -5,6 +5,10 @@ param(
     [Parameter(ParameterSetName='Test')][switch]$SelfTest,
     [Parameter(ParameterSetName='Mic')][switch]$MicTest,
     [Parameter(ParameterSetName='Listen')][switch]$TraceSpeech,
+    [Parameter(ParameterSetName='Listen')][ValidateSet('Native','Whisper','Keyboard')][string]$InputMode='Native',
+    [Parameter(ParameterSetName='Listen')][ValidateSet('small','base.en')][string]$WhisperModel='small',
+    [Parameter(ParameterSetName='Listen')][ValidateRange(0,999)][int]$MicrophoneDevice=10,
+    [Parameter(ParameterSetName='Listen')][ValidateRange(1,32)][int]$MicrophoneChannel=1,
     [Parameter(ParameterSetName='Listen')][ValidateRange(5,120)][int]$SessionMinutes=30,
     [Parameter(ParameterSetName='Listen')][switch]$EnableAI,
     [Parameter(ParameterSetName='Listen')][switch]$EnableVision,
@@ -29,6 +33,10 @@ function Resolve-NativePhrase {
     $ReadOnly=@('what time is it','time','tell me the time','check nexora','system check','help','help me','commands','cancel','stop listening')
     $InputRequests=@('ask a question','question','take a note','note')
     if ($Confidence -lt 0.85 -and $Phrase -notin $ReadOnly -and ($Confidence -lt 0.60 -or $Phrase -notin $InputRequests)) { return 'ignore' }
+    return (Resolve-CommandText $Phrase)
+}
+function Resolve-CommandText {
+    param([string]$Phrase)
     switch -Exact ($Phrase) {
         'stop listening' { return 'stop' }
         'cancel' { return 'cancel' }
@@ -67,6 +75,20 @@ function Resolve-NativePhrase {
         'briefing' { return 'briefing' }
         default { return 'ignore' }
     }
+}
+function Resolve-AlternatePhrase {
+    param([string]$Text,[bool]$Awake)
+    # Whisper scores are not Windows recognition confidence. This adapter
+    # only consumes already filtered text and matches complete fixed phrases.
+    $Phrase=($Text.Trim().ToLowerInvariant() -replace '[.!?]+$','' -replace ',',' ' -replace '\s+',' ').Trim()
+    if($Phrase -in @('jarvis','hey jarvis','hey computer')){return 'wake'}
+    if($Phrase -in @('jarvis stop listening','hey computer stop listening')){return 'stop'}
+    if($Phrase -in @('jarvis time','jarvis tell me the time','hey computer time','hey computer tell me the time')){return 'time'}
+    if($Phrase -in @('jarvis help','jarvis help me','jarvis commands','hey computer help me')){return 'help'}
+    if($Phrase -eq 'jarvis system check'){return 'health'}
+    if(!$Awake){return 'ignore'}
+    if($Phrase.StartsWith('jarvis ')){$Phrase=$Phrase.Substring(7)}
+    return (Resolve-CommandText $Phrase)
 }
 function Resolve-Dictation {
     param([string]$Text,[double]$Confidence)
@@ -338,7 +360,26 @@ if ($SelfTest) {
     $VisionTarget=Get-DesktopRequest 'vision'
     if($VisionTarget.Auth -or $VisionTarget.Url -ne 'http://127.0.0.1:11434/api/generate'){throw 'Vision endpoint policy failed'}
     if((Get-DesktopRequest 'tasks').Auth -ne $true){throw 'Task authentication required'}
-    Write-Host "$($Cases.Count) routing tests and 11 policy/response checks passed." -ForegroundColor Green
+    $AlternateCases=@(
+        @{Text='Jarvis.';Awake=$false;Expected='wake'},
+        @{Text='Hey computer.';Awake=$false;Expected='wake'},
+        @{Text='Jarvis, help me!';Awake=$false;Expected='help'},
+        @{Text='Hey computer time.';Awake=$false;Expected='time'},
+        @{Text='open calculator';Awake=$false;Expected='ignore'},
+        @{Text='Jarvis open calculator';Awake=$false;Expected='ignore'},
+        @{Text='Jarvis, open calculator.';Awake=$true;Expected='calculator'},
+        @{Text='open calculator and delete files';Awake=$true;Expected='ignore'},
+        @{Text='confirm action';Awake=$true;Expected='ignore'},
+        @{Text='yeah this helped me';Awake=$false;Expected='ignore'},
+        @{Text='open PowerShell';Awake=$true;Expected='ignore'},
+        @{Text='';Awake=$true;Expected='ignore'},
+        @{Text='Jarvis stop listening.';Awake=$false;Expected='stop'}
+    )
+    foreach($Case in $AlternateCases){
+        $Actual=Resolve-AlternatePhrase -Text $Case.Text -Awake $Case.Awake
+        if($Actual -ne $Case.Expected){throw "Alternate phrase policy failed: $($Case.Text)"}
+    }
+    Write-Host "$($Cases.Count) native routing tests, $($AlternateCases.Count) alternate routing tests and 11 policy/response checks passed." -ForegroundColor Green
     return
 }
 
@@ -446,6 +487,7 @@ $Engine=$null
 $Mutex=$null
 $OwnMutex=$false
 $OwnerToken=$null
+$SpeechWorker=$null
 try {
     $Voices=@($Synth.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq 'en' })
     if ($Check) {
@@ -459,11 +501,16 @@ try {
         Write-Host 'Speech components found. Microphone has not been opened.' -ForegroundColor Green
         return
     }
-    if (!$Recognizers.Count -or !$Voices.Count) { throw 'Run with -Check and configure English Windows speech first.' }
-    $Preferred=@($Recognizers | Where-Object { $_.Culture.Name -eq 'en-US' })
-    $Selected=if ($Preferred.Count) { $Preferred[0] } else { $Recognizers[0] }
-    $SelectedVoice=@($Voices | Where-Object { $_.VoiceInfo.Culture.Name -eq $Selected.Culture.Name })
-    $Voice=if ($SelectedVoice.Count) { $SelectedVoice[0] } else { $Voices[0] }
+    if (!$Voices.Count) { throw 'Enable an English Windows desktop speech synthesis voice first.' }
+    $Selected=$null
+    $Voice=$Voices[0]
+    if($InputMode -eq 'Native' -or $MicTest){
+        if (!$Recognizers.Count) { throw 'Run with -Check and configure English Windows recognition first.' }
+        $Preferred=@($Recognizers | Where-Object { $_.Culture.Name -eq 'en-US' })
+        $Selected=if ($Preferred.Count) { $Preferred[0] } else { $Recognizers[0] }
+        $SelectedVoice=@($Voices | Where-Object { $_.VoiceInfo.Culture.Name -eq $Selected.Culture.Name })
+        if($SelectedVoice.Count){$Voice=$SelectedVoice[0]}
+    }
 
     if ($MicTest) {
         Write-Host "Recognizer: $($Selected.Name) ($($Selected.Culture.Name))"
@@ -532,9 +579,18 @@ try {
     }
 
     Write-Host 'NEXORA JARVIS - LOCAL WAKE WORD'
-    Write-Host 'This opens the default microphone for a bounded local speech session.'
+    Write-Host ('Input mode: '+$InputMode)
+    if($InputMode -eq 'Keyboard'){
+        Write-Host 'Keyboard mode does not open the microphone. Use a normal interactive PowerShell console.'
+    }else{
+        Write-Host 'This opens a microphone for a bounded local speech session.'
+    }
+    if($InputMode -eq 'Whisper'){
+        Write-Host 'Whisper runs on CPU using a locally cached model; its recognition is experimental.'
+        Write-Host 'Screen, navigation, web, notes, private readbacks and AI questions require separate typed confirmation in this mode.'
+    }
     Write-Host 'No audio is recorded to disk or sent by this script to a cloud service.'
-    Write-Host 'The microphone will be used to recognize ambient speech. Other people may trigger the wake word.'
+    if($InputMode -ne 'Keyboard'){Write-Host 'The microphone will be used to recognize ambient speech. Other people may trigger the wake word.'}
     Write-Host 'Fixed voice actions; no arbitrary keyboard, mouse, shell, file or model-driven execution.'
     Write-Host 'Optional AI dictation uses the authenticated local JARVIS API.'
     if($EnableVision){Write-Host 'VISION: each confirmed request captures the visible primary display for local Moondream analysis; hide private information and tokens first.'}
@@ -544,7 +600,8 @@ try {
     if($ProjectRoot){$ProjectRoot=Assert-LocalDirectory $ProjectRoot;Write-Host "PROJECT: fixed metadata inspection only: $ProjectRoot"}
     Write-Host 'AI questions are stateless; no conversation history is saved by this script.'
     Write-Host 'Stop by saying Jarvis stop listening, or press Ctrl+C or close this console.'
-    if ((Read-Host 'Type START to allow microphone recognition') -cne 'START') {
+    $StartPrompt=if($InputMode -eq 'Keyboard'){'Type START to begin keyboard navigation'}else{'Type START to allow microphone recognition'}
+    if ((Read-Host $StartPrompt) -cne 'START') {
         Write-Host 'Not started.'
         return
     }
@@ -553,6 +610,8 @@ try {
         if ((Test-LocalService 'jarvis') -ne 'ready') { throw 'Start Nexora desktop services first.' }
         $OwnerToken=Read-Host 'Enter the current local JARVIS owner token (hidden; do not share)' -AsSecureString
         if ($OwnerToken.Length -ne 64) { throw 'A 64-character local token is required.' }
+        try{Invoke-DesktopRequest -Operation 'tasks' -Data @{} -OwnerToken $OwnerToken | Out-Null}
+        catch{throw 'Owner authentication failed. Start the current Nexora launcher and use its current token; do not share the token.'}
     }
     $NotesDirectory=$null
     if($EnableNotes){
@@ -566,11 +625,6 @@ try {
     try { $OwnMutex=$Mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $OwnMutex=$true }
     if (!$OwnMutex) { throw 'Another native JARVIS listener is running.' }
 
-    $Engine=[System.Speech.Recognition.SpeechRecognitionEngine]::new($Selected.Id)
-    $Engine.BabbleTimeout=[TimeSpan]::FromSeconds(3)
-    $Engine.EndSilenceTimeout=[TimeSpan]::FromMilliseconds(350)
-    $Engine.EndSilenceTimeoutAmbiguous=[TimeSpan]::FromMilliseconds(650)
-    $Wake=New-NativeGrammar -Name 'wake' -Phrases @('Jarvis','Hey Jarvis','Hey computer','Jarvis stop listening','Jarvis time','Jarvis tell me the time','Jarvis help','Jarvis help me','Jarvis commands','Jarvis system check') -Culture $Selected.Culture
     # Keep the active grammar smaller by excluding unavailable operations.
     $CommandPhrases=@('what time is it','time','tell me the time','check nexora','system check','help','help me','commands','cancel','stop listening')
     if($EnableAI){$CommandPhrases+=@('ask a question','question')}
@@ -581,31 +635,130 @@ try {
     if($ProjectRoot){$CommandPhrases+=@('review project','project');if($EnableAI){$CommandPhrases+='coding advice'}}
     if($OwnerToken){$CommandPhrases+=@('run computer health','run nexora readiness','read my tasks','tasks')}
     $CommandPhrases+=@('daily briefing','briefing')
-    $Commands=New-NativeGrammar -Name 'commands' -Phrases $CommandPhrases -Culture $Selected.Culture
-    $Engine.LoadGrammar($Wake)
-    $Engine.LoadGrammar($Commands)
-    $Commands.Enabled=$false
     $Dictation=$null
-    if ($EnableAI -or $EnableNotes -or $EnableWeb) {
-        try {
-            $Dictation=[System.Speech.Recognition.DictationGrammar]::new()
-            $Dictation.Name='question'
-            $Engine.LoadGrammar($Dictation)
-            $Dictation.Enabled=$false
-        } catch { throw 'The selected Windows recognizer does not support local dictation. Check installed speech components.' }
+    if($InputMode -eq 'Native'){
+        $Engine=[System.Speech.Recognition.SpeechRecognitionEngine]::new($Selected.Id)
+        $Engine.BabbleTimeout=[TimeSpan]::FromSeconds(3)
+        $Engine.EndSilenceTimeout=[TimeSpan]::FromMilliseconds(350)
+        $Engine.EndSilenceTimeoutAmbiguous=[TimeSpan]::FromMilliseconds(650)
+        $Wake=New-NativeGrammar -Name 'wake' -Phrases @('Jarvis','Hey Jarvis','Hey computer','Jarvis stop listening','Jarvis time','Jarvis tell me the time','Jarvis help','Jarvis help me','Jarvis commands','Jarvis system check') -Culture $Selected.Culture
+        $Commands=New-NativeGrammar -Name 'commands' -Phrases $CommandPhrases -Culture $Selected.Culture
+        $Engine.LoadGrammar($Wake)
+        $Engine.LoadGrammar($Commands)
+        $Commands.Enabled=$false
+        $Dictation=$null
+        if ($EnableAI -or $EnableNotes -or $EnableWeb) {
+            try {
+                $Dictation=[System.Speech.Recognition.DictationGrammar]::new()
+                $Dictation.Name='question'
+                $Engine.LoadGrammar($Dictation)
+                $Dictation.Enabled=$false
+            } catch { throw 'The selected Windows recognizer does not support local dictation. Check installed speech components.' }
+        }
+        $Confirmation=New-NativeGrammar -Name 'confirmation' -Phrases @('confirm action','cancel','stop listening','Jarvis stop listening') -Culture $Selected.Culture
+        $Engine.LoadGrammar($Confirmation);$Confirmation.Enabled=$false
     }
-    $Confirmation=New-NativeGrammar -Name 'confirmation' -Phrases @('confirm action','cancel','stop listening','Jarvis stop listening') -Culture $Selected.Culture
-    $Engine.LoadGrammar($Confirmation);$Confirmation.Enabled=$false
     $Synth.SelectVoice($Voice.VoiceInfo.Name)
     $Synth.SetOutputToDefaultAudioDevice()
 
     function Speak-Native {
         param([string]$Text)
-        $Engine.SetInputToNull()
+        if($Engine){$Engine.SetInputToNull()}
         Write-Host "JARVIS: $Text" -ForegroundColor Cyan
         $Synth.Speak($Text)
     }
 
+    function Read-WorkerFrame {
+        param([int]$TimeoutMs)
+        if(!$SpeechWorker -or $SpeechWorker.HasExited){throw 'Offline speech worker stopped. Restart or use Native or Keyboard mode.'}
+        $Pending=$SpeechWorker.StandardOutput.ReadLineAsync()
+        if(!$Pending.Wait($TimeoutMs)){throw 'Offline speech worker timed out. Restart or use Native or Keyboard mode.'}
+        $Line=$Pending.GetAwaiter().GetResult()
+        if(!$Line -or $Line.Length -gt 8192){throw 'Unexpected speech worker response.'}
+        $Frame=$Line|ConvertFrom-Json
+        if(!$Frame.PSObject.Properties['status'] -or $Frame.status -eq 'error'){throw 'Offline speech worker failed. No action executed.'}
+        return $Frame
+    }
+    function Start-SpeechWorker {
+        $Python=Join-Path $PSScriptRoot 'Whisper\.venv\Scripts\python.exe'
+        $WorkerPath=Join-Path $PSScriptRoot 'Whisper\jarvis-speech-worker.py'
+        if(!(Test-Path -LiteralPath $Python -PathType Leaf) -or !(Test-Path -LiteralPath $WorkerPath -PathType Leaf)){
+            throw 'Whisper worker or virtual environment missing. Prepare Whisper with the integrated launcher.'
+        }
+        $Info=[Diagnostics.ProcessStartInfo]::new()
+        $Info.FileName=$Python
+        $Info.Arguments=('-u "'+$WorkerPath+'" --model '+$WhisperModel+' --device '+$MicrophoneDevice+' --channel '+$MicrophoneChannel)
+        $Info.WorkingDirectory=Split-Path -Parent $WorkerPath
+        $Info.UseShellExecute=$false
+        $Info.CreateNoWindow=$true
+        $Info.RedirectStandardInput=$true
+        $Info.RedirectStandardOutput=$true
+        $Info.EnvironmentVariables['HF_HUB_OFFLINE']='1'
+        $Info.EnvironmentVariables['TRANSFORMERS_OFFLINE']='1'
+        $script:SpeechWorker=[Diagnostics.Process]::Start($Info)
+        Write-Host 'Loading locally cached Whisper model (no microphone capture yet)...'
+        $Frame=Read-WorkerFrame 180000
+        if($Frame.status -ne 'ready'){throw 'Offline speech worker did not report ready.'}
+        Write-Host ("Whisper "+$Frame.model+" | "+$Frame.device+" | "+$Frame.host+" | channel "+$Frame.channel) -ForegroundColor Green
+        if($MicrophoneDevice -eq 10 -and ($Frame.device -notmatch 'mic array|microphone array' -or $Frame.host -notmatch 'WDM-KS')){
+            throw 'Microphone ID 10 changed. List devices and explicitly select the correct input in the launcher.'
+        }
+        if((Read-Host 'Type DEVICE to approve this microphone') -cne 'DEVICE'){throw 'Microphone not approved. No capture started.'}
+    }
+    function Read-WhisperText {
+        param([double]$Deadline,[int]$MaxSeconds=7)
+        $Remaining=[Math]::Min($Deadline-$Clock.Elapsed.TotalSeconds,($SessionMinutes*60)-$Clock.Elapsed.TotalSeconds)
+        if($Remaining -lt 1){return $null}
+        $Seconds=[int][Math]::Floor([Math]::Min($MaxSeconds,$Remaining))
+        $Request=@{op='listen';seconds=$Seconds}|ConvertTo-Json -Compress
+        $SpeechWorker.StandardInput.WriteLine($Request)
+        $SpeechWorker.StandardInput.Flush()
+        $Budget=[int][Math]::Max(1,[Math]::Min(($Seconds+30)*1000,(($SessionMinutes*60)-$Clock.Elapsed.TotalSeconds)*1000))
+        $Frame=Read-WorkerFrame $Budget
+        if($Clock.Elapsed.TotalSeconds -ge $Deadline){return $null}
+        if($Frame.status -ne 'heard' -or !$Frame.PSObject.Properties['text'] -or $Frame.text -isnot [string] -or $Frame.text.Length -gt 1000){
+            throw 'Invalid speech worker transcript.'
+        }
+        return $Frame.text.Trim()
+    }
+    function Read-ConsoleText {
+        param([string]$Prompt,[double]$Deadline)
+        if([Console]::IsInputRedirected){throw 'Use a normal interactive Windows PowerShell console.'}
+        Write-Host ($Prompt+': ') -NoNewline
+        $Buffer=[Text.StringBuilder]::new()
+        try{
+            while($Clock.Elapsed.TotalSeconds -lt $Deadline){
+                if(![Console]::KeyAvailable){Start-Sleep -Milliseconds 100;continue}
+                $Key=[Console]::ReadKey($true)
+                if($Key.Key -eq [ConsoleKey]::Enter){return $Buffer.ToString().Trim()}
+                if($Key.Key -eq [ConsoleKey]::Escape){return 'cancel'}
+                if($Key.Key -eq [ConsoleKey]::Backspace){
+                    if($Buffer.Length){$Buffer.Length--;Write-Host ("`b `b") -NoNewline}
+                    continue
+                }
+                if(![char]::IsControl($Key.KeyChar) -and $Buffer.Length -lt 1000){
+                    [void]$Buffer.Append($Key.KeyChar)
+                    Write-Host $Key.KeyChar -NoNewline
+                }
+            }
+            return $null
+        }finally{Write-Host ''}
+    }
+    function Read-AlternateFixedAction {
+        param([bool]$AwaitingCommand,[double]$Deadline)
+        if($AwaitingCommand){
+            Write-Host ('COMMAND READY: '+($CommandPhrases -join ', ')) -ForegroundColor Green
+        }else{Write-Host 'WAKE READY: Jarvis, Jarvis time, Jarvis help me.' -ForegroundColor Green}
+        while($Clock.Elapsed.TotalSeconds -lt $Deadline){
+            $Text=if($InputMode -eq 'Keyboard'){Read-ConsoleText 'Type phrase' $Deadline}else{Read-WhisperText $Deadline}
+            if(!$Text){Start-Sleep -Milliseconds 100;continue}
+            if($Clock.Elapsed.TotalSeconds -ge $Deadline){return 'timeout'}
+            $Action=Resolve-AlternatePhrase $Text $AwaitingCommand
+            if($TraceSpeech){Write-Host ('Heard: '+$Text+' | route: '+$Action) -ForegroundColor Yellow}
+            if($Action -ne 'ignore'){return $Action}
+        }
+        return 'timeout'
+    }
     function Read-NativeFixedAction {
         param([bool]$AwaitingCommand,[double]$Deadline)
         # Recognition is continuous for the current stage, just as in MicTest.
@@ -683,6 +836,16 @@ try {
 
     function Read-DesktopDictation {
         param([string]$Prompt)
+        if($InputMode -ne 'Native'){
+            Speak-Native $Prompt
+            $Until=[Math]::Min(($SessionMinutes*60),$Clock.Elapsed.TotalSeconds+25)
+            $Text=if($InputMode -eq 'Keyboard'){Read-ConsoleText 'Type text' $Until}else{Read-WhisperText $Until 12}
+            if(!$Text){return $null}
+            $Phrase=$Text.Trim().ToLowerInvariant() -replace '[.!?]+$',''
+            if($Phrase -in @('stop listening','jarvis stop listening')){$script:EndSession=$true;return $null}
+            if($Phrase -eq 'cancel' -or $Text.Length -gt 1000){return $null}
+            return $Text
+        }
         if(!$Dictation){throw 'Dictation disabled.'}
         Speak-Native $Prompt
         $Wake.Enabled=$false;$Commands.Enabled=$false;$Confirmation.Enabled=$false;$Dictation.Enabled=$true
@@ -700,6 +863,17 @@ try {
     }
     function Confirm-DesktopAction {
         param([string]$Prompt)
+        if($InputMode -ne 'Native'){
+            Speak-Native ($Prompt+' Type CONFIRM ACTION to approve, or cancel.')
+            if([Console]::IsInputRedirected){return $false}
+            # Discard queued input from before the confirmation prompt.
+            for($i=0;$i -lt 1024 -and [Console]::KeyAvailable;$i++){[void][Console]::ReadKey($true)}
+            if([Console]::KeyAvailable){return $false}
+            $Until=[Math]::Min(($SessionMinutes*60),$Clock.Elapsed.TotalSeconds+12)
+            $Text=Read-ConsoleText 'Confirmation' $Until
+            if($Text -in @('stop listening','jarvis stop listening')){$script:EndSession=$true;return $false}
+            return ($Text -ceq 'CONFIRM ACTION' -and $Clock.Elapsed.TotalSeconds -lt $Until)
+        }
         Speak-Native ($Prompt+' Say confirm action or cancel.')
         $Wake.Enabled=$false;$Commands.Enabled=$false;$Confirmation.Enabled=$true
         try{
@@ -728,17 +902,20 @@ try {
         }
     }
 
+    if($InputMode -eq 'Whisper'){Start-SpeechWorker}
     $Clock=[System.Diagnostics.Stopwatch]::StartNew()
-    Speak-Native 'Local navigator ready. Say Jarvis or Hey computer to wake me. You can also say Jarvis time.'
-    Write-Host ('Recognizer: '+$Selected.Name+' ('+$Selected.Culture.Name+')')
-    Write-Host 'Listening for wake word. Press Ctrl+C to stop.' -ForegroundColor Green
+    if($InputMode -eq 'Keyboard'){
+        Speak-Native 'Local navigator ready. Type Jarvis to begin.'
+    }else{Speak-Native 'Local navigator ready. Say Jarvis or Hey computer to wake me. You can also say Jarvis time.'}
+    if($InputMode -eq 'Native'){Write-Host ('Recognizer: '+$Selected.Name+' ('+$Selected.Culture.Name+')')}
+    Write-Host 'Ready. Press Ctrl+C to stop.' -ForegroundColor Green
     $Awake=$false
     $EndSession=$false
     $CommandUntil=0.0
     while (!$EndSession -and $Clock.Elapsed.TotalMinutes -lt $SessionMinutes) {
         $Deadline=[double]($SessionMinutes*60)
         if($Awake){$Deadline=[Math]::Min($Deadline,$CommandUntil)}
-        $Action=Read-NativeFixedAction -AwaitingCommand $Awake -Deadline $Deadline
+        $Action=if($InputMode -eq 'Native'){Read-NativeFixedAction -AwaitingCommand $Awake -Deadline $Deadline}else{Read-AlternateFixedAction -AwaitingCommand $Awake -Deadline $Deadline}
         if($Action -eq 'timeout'){
             if($Clock.Elapsed.TotalMinutes -ge $SessionMinutes){break}
             if($Awake){Speak-Native 'Command timed out. Say Jarvis again.'}
@@ -758,35 +935,17 @@ try {
             'cancel' { Speak-Native 'Cancelled.' }
             'time' { Speak-Native ("It is "+(Get-Date -Format 'h:mm tt')+".") }
             'help' {
-                if ($EnableAI) { Speak-Native 'Say Jarvis then ask a question, daily briefing, read my tasks, describe screen, open Nexora, take a note, review project, coding advice, or run computer health. Optional actions require session permission. Say stop listening to end.' }
-                else { Speak-Native 'Say Jarvis, then check Nexora, what time is it, help, cancel, or stop listening. AI dictation is disabled.' }
+                Write-Host ('Available commands: '+($CommandPhrases -join ', ')) -ForegroundColor Green
+                $Intro=if($InputMode -eq 'Keyboard'){'Type Jarvis, then'}else{'Say Jarvis, then'}
+                Speak-Native ($Intro+' choose an available command. Try help me, tell me the time, or system check. The full list is on screen.')
             }
             'ask' {
-                if (!$EnableAI -or $null -eq $Dictation) { Speak-Native 'AI dictation is disabled. Restart the listener with Enable AI.'; continue }
-                Speak-Native 'What would you like to ask?'
-                $Wake.Enabled=$false
-                $Commands.Enabled=$false
-                $Dictation.Enabled=$true
-                $Spoken=$null
-                try {
-                    $Engine.EndSilenceTimeout=[TimeSpan]::FromMilliseconds(950)
-                    $Engine.SetInputToDefaultAudioDevice()
-                    $Spoken=$Engine.Recognize([TimeSpan]::FromSeconds(10))
-                } finally {
-                    $Engine.SetInputToNull()
-                    $Dictation.Enabled=$false
-                    $Engine.EndSilenceTimeout=[TimeSpan]::FromMilliseconds(350)
-                }
-                if ($Clock.Elapsed.TotalMinutes -ge $SessionMinutes) { break }
-                if ($null -eq $Spoken) { Speak-Native 'I did not hear a question.'; continue }
-                $Question=Resolve-Dictation -Text $Spoken.Text -Confidence $Spoken.Confidence
-                if (!$Question) {
-                    if ($Spoken.Confidence -ge 0.85 -and ($Spoken.Text.Trim().ToLowerInvariant() -replace '[.!?]+$','') -in @('stop listening','jarvis stop listening')) {
-                        $EndSession=$true
-                        Speak-Native 'Stopping the local navigator.'
-                    } else { Speak-Native 'Question cancelled or not recognized clearly.' }
-                    if ($EndSession) { break }
-                    continue
+                if (!$EnableAI) { Speak-Native 'AI dictation is disabled. Restart the listener with Enable AI.'; continue }
+                $Question=Read-DesktopDictation 'What would you like to ask?'
+                if(!$Question){if(!$EndSession){Speak-Native 'Question cancelled or not recognized clearly.'};continue}
+                if($InputMode -eq 'Whisper'){
+                    Write-Host ('Recognized question: '+$Question)
+                    if(!(Confirm-DesktopAction 'Send the displayed question to the local AI?')){$Question=$null;continue}
                 }
                 Speak-Native 'Thinking locally.'
                 $Remaining=[int][Math]::Floor(($SessionMinutes*60)-$Clock.Elapsed.TotalSeconds)
@@ -796,7 +955,7 @@ try {
                     if ($Clock.Elapsed.TotalMinutes -lt $SessionMinutes) { Speak-Native $Answer }
                 } catch {
                     if ($Clock.Elapsed.TotalMinutes -lt $SessionMinutes) { Speak-Native 'I could not complete the local AI request. Check the current token, JARVIS and Ollama.' }
-                } finally { $Question=$null; $Spoken=$null; $Answer=$null }
+                } finally { $Question=$null; $Answer=$null }
             }
             'vision' {
                 if(!$EnableVision){Speak-Native 'Screen description is disabled.';continue}
@@ -808,12 +967,14 @@ try {
             }
             'dashboard' {
                 if(!$EnableNavigation){Speak-Native 'Navigation permission is disabled.';continue}
+                if($InputMode -ne 'Native' -and !(Confirm-DesktopAction 'Open the local Nexora dashboard?')){continue}
                 if((Test-LocalService 'dashboard') -ne 'ready'){Speak-Native 'The dashboard is unavailable.';continue}
                 Start-Process 'http://127.0.0.1:3010/'
                 Speak-Native 'Requested Nexora in your default browser.'
             }
             'accounts' {
                 if(!$EnableNavigation){Speak-Native 'Navigation permission is disabled.';continue}
+                if($InputMode -ne 'Native' -and !(Confirm-DesktopAction 'Open the local accounts page?')){continue}
                 if((Test-LocalService 'dashboard') -ne 'ready'){Speak-Native 'The dashboard is unavailable.';continue}
                 Start-Process 'http://127.0.0.1:3010/accounts'
                 Speak-Native 'Requested the accounts page in your default browser.'
@@ -851,6 +1012,7 @@ try {
                 $Text=$null
             }
             'read-note' {
+                if($InputMode -eq 'Whisper' -and !(Confirm-DesktopAction 'Read the last note aloud?')){continue}
                 if(!$LastNote){Speak-Native 'No note has been saved in this session.'}
                 else{Speak-Native $LastNote}
             }
@@ -863,6 +1025,10 @@ try {
                 $Summary=Get-ProjectSummary $ProjectRoot
                 $Question=Read-DesktopDictation 'What coding question should I answer using the selected project markers?'
                 if(!$Question){continue}
+                if($InputMode -eq 'Whisper'){
+                    Write-Host ('Recognized coding question: '+$Question)
+                    if(!(Confirm-DesktopAction 'Send the displayed coding question and project markers to the local AI?')){$Question=$null;continue}
+                }
                 $Prompt='Give coding advice only. No execution or file changes. '+$Summary+' Question: '+$Question
                 $Prompt=$Prompt.Substring(0,[Math]::Min(1000,$Prompt.Length))
                 $Remaining=[int][Math]::Floor(($SessionMinutes*60)-$Clock.Elapsed.TotalSeconds)
@@ -879,10 +1045,12 @@ try {
                 Speak-Native (Get-WorkflowBrief 'workspace-readiness' $OwnerToken)
             }
             'tasks' {
+                if($InputMode -eq 'Whisper' -and !(Confirm-DesktopAction 'Read the authenticated task count aloud?')){continue}
                 if(!$OwnerToken){Speak-Native 'Start with Enable AI to authenticate task access.';continue}
                 Speak-Native (Get-TaskBrief $OwnerToken)
             }
             'briefing' {
+                if($InputMode -eq 'Whisper' -and !(Confirm-DesktopAction 'Read the local service, task and project briefing aloud?')){continue}
                 $Parts=@()
                 foreach($Name in @('dashboard','jarvis','gravity','ollama')){$Parts+=($Name+' '+(Test-LocalService $Name))}
                 if($OwnerToken){
@@ -900,10 +1068,17 @@ try {
                 Speak-Native (($Status -join '. ')+'. This checks service availability, not AI inference.')
             }
         }
-        } catch { if($Clock.Elapsed.TotalMinutes -lt $SessionMinutes){Speak-Native 'The requested action failed or was unavailable. No success is assumed.'} }
+        } catch {
+            if($InputMode -eq 'Whisper' -and ($_.Exception.Message -match '(offline speech worker|speech worker transcript|speech worker response)' -or !$SpeechWorker -or $SpeechWorker.HasExited)){throw}
+            if($Clock.Elapsed.TotalMinutes -lt $SessionMinutes){Speak-Native 'The requested action failed or was unavailable. No success is assumed.'}
+        }
     }
     Write-Host 'Native listening session ended.'
 } finally {
+    if($SpeechWorker){
+        try{if(!$SpeechWorker.HasExited){$SpeechWorker.Kill();[void]$SpeechWorker.WaitForExit(3000)}}catch{}
+        $SpeechWorker.Dispose()
+    }
     if ($OwnerToken) { $OwnerToken.Dispose() }
     if ($Engine) { $Engine.Dispose() }
     if ($Synth) { $Synth.Dispose() }
@@ -912,3 +1087,4 @@ try {
         $Mutex.Dispose()
     }
 }
+
