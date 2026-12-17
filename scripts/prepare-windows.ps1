@@ -16,7 +16,7 @@ if ($LASTEXITCODE -ne 0 -or $NodeMajor -lt 22) { throw 'Node.js 22 or later is r
 
 function Invoke-Checked {
     param([string]$Executable, [string[]]$Arguments)
-    & $Executable @Arguments
+    & $Executable @Arguments | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "$Executable failed (exit $LASTEXITCODE)." }
 }
 
@@ -38,8 +38,8 @@ function Prepare-Checkout {
 if (!(Test-Path -LiteralPath $Root)) { New-Item -ItemType Directory -Path $Root | Out-Null }
 $Dashboard = Prepare-Checkout 'nexora-dashboard-integrated' 'nexora-dashboard' 'feature/framework-security-upgrade' $DashboardCommit
 $Package = Get-Content -LiteralPath (Join-Path $Dashboard 'package.json') -Raw | ConvertFrom-Json
-$Lock = Get-Content -LiteralPath (Join-Path $Dashboard 'package-lock.json') -Raw | ConvertFrom-Json
-$Next = $Lock.packages.'node_modules/next'.version
+$Next = (& node.exe -e "const l=JSON.parse(require('node:fs').readFileSync(process.argv[1],'utf8'));console.log(l.packages['node_modules/next'].version)" (Join-Path $Dashboard 'package-lock.json'))
+if ($LASTEXITCODE -ne 0) { throw 'Could not read dashboard lockfile.' }
 if ($Package.dependencies.next -ne '16.5.3' -or $Next -ne '16.5.3' -or !(Test-Path -LiteralPath (Join-Path $Dashboard 'eslint.config.mjs'))) {
     throw 'Dashboard does not contain the reviewed Next.js 16.5.3 package and lockfile. Do not install this revision.'
 }
