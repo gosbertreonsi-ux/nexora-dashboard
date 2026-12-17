@@ -22,34 +22,49 @@ function Resolve-NativePhrase {
     $Phrase=($Text.Trim().ToLowerInvariant() -replace '\s+',' ')
     if ($Phrase -eq 'jarvis stop listening' -and $Confidence -ge 0.65) { return 'stop' }
     if ($Phrase -in @('jarvis','hey jarvis','hey computer')) { return 'wake' }
-    if ($Confidence -ge 0.65 -and $Phrase -eq 'jarvis time') { return 'time' }
-    if ($Confidence -ge 0.65 -and $Phrase -eq 'jarvis help') { return 'help' }
+    if ($Confidence -ge 0.60 -and $Phrase -in @('jarvis time','jarvis tell me the time')) { return 'time' }
+    if ($Confidence -ge 0.60 -and $Phrase -in @('jarvis help','jarvis help me','jarvis commands')) { return 'help' }
+    if ($Confidence -ge 0.60 -and $Phrase -eq 'jarvis system check') { return 'health' }
     if (!$Awake) { return 'ignore' }
-    if ($Confidence -lt 0.85 -and ($Confidence -lt 0.65 -or $Phrase -notin @('what time is it','time','check nexora','system check','help','cancel','stop listening'))) { return 'ignore' }
+    $ReadOnly=@('what time is it','time','tell me the time','check nexora','system check','help','help me','commands','cancel','stop listening')
+    $InputRequests=@('ask a question','question','take a note','note')
+    if ($Confidence -lt 0.85 -and $Phrase -notin $ReadOnly -and ($Confidence -lt 0.60 -or $Phrase -notin $InputRequests)) { return 'ignore' }
     switch -Exact ($Phrase) {
         'stop listening' { return 'stop' }
         'cancel' { return 'cancel' }
         'what time is it' { return 'time' }
+        'tell me the time' { return 'time' }
         'time' { return 'time' }
         'system check' { return 'health' }
         'check nexora' { return 'health' }
         'help' { return 'help' }
+        'commands' { return 'help' }
+        'help me' { return 'help' }
         'ask a question' { return 'ask' }
+        'question' { return 'ask' }
         'describe screen' { return 'vision' }
+        'screen' { return 'vision' }
         'open nexora' { return 'dashboard' }
         'open accounts' { return 'accounts' }
         'open notepad' { return 'notepad' }
+        'notepad' { return 'notepad' }
         'open calculator' { return 'calculator' }
+        'calculator' { return 'calculator' }
         'search the web' { return 'search' }
+        'web search' { return 'search' }
         'check public repository' { return 'repository' }
         'take a note' { return 'note' }
+        'note' { return 'note' }
         'read last note' { return 'read-note' }
         'review project' { return 'project' }
+        'project' { return 'project' }
         'coding advice' { return 'coding' }
         'run computer health' { return 'computer-health' }
         'run nexora readiness' { return 'workspace-readiness' }
         'read my tasks' { return 'tasks' }
+        'tasks' { return 'tasks' }
         'daily briefing' { return 'briefing' }
+        'briefing' { return 'briefing' }
         default { return 'ignore' }
     }
 }
@@ -223,10 +238,31 @@ if ($SelfTest) {
         @{Text='Hey Jarvis';Confidence=0.94;Awake=$false;Expected='wake'},
         @{Text='Jarvis';Confidence=0.50;Awake=$false;Expected='ignore'},
         @{Text='Jarvis';Confidence=0.58;Awake=$false;Expected='wake'},
+        @{Text='check nexora';Confidence=0.64;Awake=$true;Expected='health'},
+        @{Text='help';Confidence=0.56;Awake=$true;Expected='help'},
+        @{Text='help me';Confidence=0.56;Awake=$true;Expected='help'},
+        @{Text='help';Confidence=0.54;Awake=$true;Expected='ignore'},
+        @{Text='help me';Confidence=0.99;Awake=$false;Expected='ignore'},
+        @{Text='jarvis help me';Confidence=0.61;Awake=$false;Expected='help'},
+        @{Text='jarvis commands';Confidence=0.61;Awake=$false;Expected='help'},
+        @{Text='jarvis system check';Confidence=0.61;Awake=$false;Expected='health'},
+        @{Text='take a note';Confidence=0.61;Awake=$true;Expected='note'},
+        @{Text='take a note';Confidence=0.59;Awake=$true;Expected='ignore'},
+        @{Text='note';Confidence=0.61;Awake=$true;Expected='note'},
+        @{Text='note';Confidence=0.99;Awake=$false;Expected='ignore'},
+        @{Text='question';Confidence=0.61;Awake=$true;Expected='ask'},
+        @{Text='calculator';Confidence=0.70;Awake=$true;Expected='ignore'},
+        @{Text='screen';Confidence=0.70;Awake=$true;Expected='ignore'},
+        @{Text='calculator';Confidence=0.90;Awake=$true;Expected='calculator'},
+        @{Text='screen';Confidence=0.90;Awake=$true;Expected='vision'},
+        @{Text='web search';Confidence=0.90;Awake=$true;Expected='search'},
+        @{Text='project';Confidence=0.90;Awake=$true;Expected='project'},
+        @{Text='tasks';Confidence=0.90;Awake=$true;Expected='tasks'},
+        @{Text='briefing';Confidence=0.90;Awake=$true;Expected='briefing'},
         @{Text='Jarvis';Confidence=0.60;Awake=$true;Expected='wake'},
         @{Text='Jarvis time';Confidence=0.75;Awake=$false;Expected='time'},
         @{Text='Jarvis help';Confidence=0.75;Awake=$false;Expected='help'},
-        @{Text='Jarvis time';Confidence=0.60;Awake=$false;Expected='ignore'},
+        @{Text='Jarvis time';Confidence=0.59;Awake=$false;Expected='ignore'},
         @{Text='time';Confidence=0.75;Awake=$true;Expected='time'},
         @{Text='time';Confidence=0.95;Awake=$false;Expected='ignore'},
         @{Text='system check';Confidence=0.75;Awake=$true;Expected='health'},
@@ -534,8 +570,18 @@ try {
     $Engine.BabbleTimeout=[TimeSpan]::FromSeconds(3)
     $Engine.EndSilenceTimeout=[TimeSpan]::FromMilliseconds(350)
     $Engine.EndSilenceTimeoutAmbiguous=[TimeSpan]::FromMilliseconds(650)
-    $Wake=New-NativeGrammar -Name 'wake' -Phrases @('Jarvis','Hey Jarvis','Hey computer','Jarvis stop listening','Jarvis time','Jarvis help') -Culture $Selected.Culture
-    $Commands=New-NativeGrammar -Name 'commands' -Phrases @('what time is it','time','check nexora','system check','help','cancel','stop listening','ask a question','describe screen','open nexora','open accounts','open notepad','open calculator','search the web','check public repository','take a note','read last note','review project','coding advice','run computer health','run nexora readiness','read my tasks','daily briefing') -Culture $Selected.Culture
+    $Wake=New-NativeGrammar -Name 'wake' -Phrases @('Jarvis','Hey Jarvis','Hey computer','Jarvis stop listening','Jarvis time','Jarvis tell me the time','Jarvis help','Jarvis help me','Jarvis commands','Jarvis system check') -Culture $Selected.Culture
+    # Keep the active grammar smaller by excluding unavailable operations.
+    $CommandPhrases=@('what time is it','time','tell me the time','check nexora','system check','help','help me','commands','cancel','stop listening')
+    if($EnableAI){$CommandPhrases+=@('ask a question','question')}
+    if($EnableVision){$CommandPhrases+=@('describe screen','screen')}
+    if($EnableNavigation){$CommandPhrases+=@('open nexora','open accounts','open notepad','notepad','open calculator','calculator')}
+    if($EnableWeb){$CommandPhrases+=@('search the web','web search','check public repository')}
+    if($EnableNotes){$CommandPhrases+=@('take a note','note','read last note')}
+    if($ProjectRoot){$CommandPhrases+=@('review project','project');if($EnableAI){$CommandPhrases+='coding advice'}}
+    if($OwnerToken){$CommandPhrases+=@('run computer health','run nexora readiness','read my tasks','tasks')}
+    $CommandPhrases+=@('daily briefing','briefing')
+    $Commands=New-NativeGrammar -Name 'commands' -Phrases $CommandPhrases -Culture $Selected.Culture
     $Engine.LoadGrammar($Wake)
     $Engine.LoadGrammar($Commands)
     $Commands.Enabled=$false
@@ -582,9 +628,10 @@ try {
             $Engine.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
             $Started=$true
             if($AwaitingCommand){
-                Write-Host 'COMMAND READY: say TIME, HELP, or CHECK NEXORA (40-second window).' -ForegroundColor Green
+                Write-Host 'COMMAND READY (40 seconds): try HELP ME, TELL ME THE TIME, or SYSTEM CHECK.' -ForegroundColor Green
+                if($TraceSpeech){Write-Host ('Enabled phrases: '+($CommandPhrases -join ', '))}
             }else{
-                Write-Host 'WAKE READY: say JARVIS or JARVIS TIME.' -ForegroundColor Green
+                Write-Host 'WAKE READY: say JARVIS, JARVIS TIME, or JARVIS HELP ME.' -ForegroundColor Green
             }
             while($Clock.Elapsed.TotalSeconds -lt $Deadline) {
                 $Peak=[Math]::Max($Peak,$Engine.AudioLevel)
