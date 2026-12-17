@@ -37,6 +37,12 @@ export async function POST(request: NextRequest) {
     case 'memory': path = '/v1/memory'; break;
     case 'clear-memory': path = '/v1/memory'; method = 'DELETE'; break;
     case 'tasks': path = '/v1/tasks'; break;
+    case 'capabilities': path = '/v1/capabilities'; break;
+    case 'apps': path = '/v1/apps'; break;
+    case 'prepare-app': path = '/v1/apps/prepare'; method = 'POST'; body = {appId:input.appId}; break;
+    case 'confirm-app': path = '/v1/apps/confirm'; method = 'POST'; body = {ticketId:input.ticketId,approved:input.approved === true}; break;
+    case 'cancel-app': path = '/v1/apps/cancel'; method = 'POST'; body = {ticketId:input.ticketId}; break;
+    case 'diagnostics': path = '/v1/capabilities/read'; method = 'POST'; body = {id:input.capabilityId}; break;
     case 'save': path = '/v1/tasks'; method = 'POST'; body = input.plan; break;
     case 'transition':
       if (!id) return response({error:'Invalid task ID'},400);

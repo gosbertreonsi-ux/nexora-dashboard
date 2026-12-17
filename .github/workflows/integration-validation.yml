@@ -1,0 +1,68 @@
+name: Nexora cross-repository integration
+on:
+  push:
+    branches: [feature/local-integration-recovery]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: dashboard
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: gosbertreonsi-ux/nexora-jarvis
+          ref: 76180834322f7390d8b13053ae4224bd5c0aa728
+          path: jarvis
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: gosbertreonsi-ux/nexora-gravity
+          ref: ffadb1216175b0b7291b900a7f001d0feb122450
+          path: gravity
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --include=dev
+        working-directory: dashboard
+      - run: npm ci --include=dev
+        working-directory: jarvis
+      - run: npm ci --ignore-scripts --include=dev
+        working-directory: gravity
+      - run: npm run build
+        working-directory: dashboard
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+      - run: node scripts/integration-smoke.cjs ../jarvis ../gravity
+        working-directory: dashboard
+        env:
+          NEXORA_ISOLATED_E2E: '1'
+  dependency-release-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - repo: nexora-dashboard
+            ref: ''
+          - repo: nexora-jarvis
+            ref: 76180834322f7390d8b13053ae4224bd5c0aa728
+          - repo: nexora-gravity
+            ref: ffadb1216175b0b7291b900a7f001d0feb122450
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: gosbertreonsi-ux/${{ matrix.repo }}
+          ref: ${{ matrix.repo == 'nexora-dashboard' && github.sha || matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm audit --omit=dev --audit-level=high

@@ -1,0 +1,37 @@
+{
+  "product": "Nexora",
+  "version": "0.1.0-preview",
+  "releaseStatus": "blocked-for-distribution",
+  "platform": "Windows local developer preview",
+  "repositories": {
+    "dashboard": {
+      "repository": "gosbertreonsi-ux/nexora-dashboard",
+      "branch": "feature/local-integration-recovery",
+      "folder": "nexora-dashboard-integrated"
+    },
+    "jarvis": {
+      "repository": "gosbertreonsi-ux/nexora-jarvis",
+      "branch": "feature/secure-local-core",
+      "commit": "76180834322f7390d8b13053ae4224bd5c0aa728",
+      "folder": "nexora-jarvis-secure"
+    },
+    "gravity": {
+      "repository": "gosbertreonsi-ux/nexora-gravity",
+      "branch": "feature/local-status-recovery",
+      "commit": "ffadb1216175b0b7291b900a7f001d0feb122450",
+      "folder": "nexora-gravity-secure"
+    }
+  },
+  "validation": {
+    "integratedHttp": "passed-with-mock-ollama",
+    "integrationRun": 49923267228,
+    "dependencyAudit": "failed",
+    "windowsAcceptance": "not-verified"
+  },
+  "ports": {
+    "dashboard": 3010,
+    "jarvis": 8082,
+    "gravity": 8081,
+    "ollama": 11434
+  }
+}
