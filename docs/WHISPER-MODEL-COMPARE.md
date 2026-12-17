@@ -1,0 +1,3 @@
+# Offline model comparison
+
+Use the existing Whisper virtual environment. Run `python whisper-model-compare.py --prepare` once to download the multilingual small model (about 486 MB). Then `python whisper-model-compare.py --test --device 10` uses the previously identified Realtek microphone array, channel 1, and compares base.en and small on identical in-memory recordings. Verify the device ID on the local machine. Optional playback helps distinguish acoustic and model errors. The last clip is silence; no recognized commands are executed. No audio files are created. All test inference is local. Exact transcript counts are diagnostic, not a safety certification.
