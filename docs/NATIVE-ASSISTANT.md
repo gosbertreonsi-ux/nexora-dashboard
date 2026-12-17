@@ -20,3 +20,7 @@ Unrestricted clicking/typing, arbitrary app/browser interaction, unattended auto
 
 ## Validation
 Windows CI parses PowerShell and runs fixed phrase, endpoint-policy and response tests. It does not use a real microphone, display, vision model, local filesystem note writes or live desktop launches. The prior Windows integration and dependency audit remain distinct. Follow the local acceptance checklist after development.
+
+## Wake-word troubleshooting
+
+Stop the listener, then run `-MicTest` for an isolated 25-second microphone/recognizer test. It requires no token or service, reports audio levels and fixed test phrase confidence, and does not save audio. The alternate wake phrase `Hey computer` is supported. Wake threshold is 0.55; a small safe read-only command set uses 0.65; all other command and action-confirmation thresholds stay at 0.85. `-TraceSpeech` prints fixed-phrase decisions (not dictation). The listener retains its microphone between idle recognition cycles and detaches it before executing or speaking. Real hardware recognition remains subject to Windows settings and microphone quality.
