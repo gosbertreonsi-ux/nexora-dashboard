@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 type RecognitionResult = {isFinal:boolean;0:{transcript:string}};
 type RecognitionEvent = {resultIndex:number;results:ArrayLike<RecognitionResult>};
@@ -16,10 +16,14 @@ type SpeechWindow = Window & {
   webkitSpeechRecognition?:new()=>Recognition;
 };
 
+const subscribeSupport = () => () => {};
+const getSupport = () => { const browser = window as SpeechWindow; return !!(browser.SpeechRecognition || browser.webkitSpeechRecognition); };
+const getServerSupport = () => false;
+
 export default function VoiceControls({disabled, onTranscript, reply}:{
   disabled:boolean;onTranscript:(text:string)=>void;reply:string;
 }) {
-  const [supported,setSupported]=useState(false);
+  const supported=useSyncExternalStore(subscribeSupport,getSupport,getServerSupport);
   const [consent,setConsent]=useState(false);
   const [language,setLanguage]=useState('en-US');
   const [listening,setListening]=useState(false);
@@ -46,16 +50,17 @@ export default function VoiceControls({disabled, onTranscript, reply}:{
     }
   },[]);
   useEffect(()=>{
-    const browser=window as SpeechWindow;
-    setSupported(!!(browser.SpeechRecognition||browser.webkitSpeechRecognition));
     const synth=window.speechSynthesis;
     const load=()=>setVoices((synth?.getVoices()||[]).filter(v=>v.localService));
-    load();synth?.addEventListener('voiceschanged',load);
-    return()=>{synth?.removeEventListener('voiceschanged',load);cancelRecognition();cancelSpeech();};
+    const timer=window.setTimeout(load,0);
+    synth?.addEventListener('voiceschanged',load);
+    return()=>{window.clearTimeout(timer);synth?.removeEventListener('voiceschanged',load);cancelRecognition();cancelSpeech();};
   },[cancelRecognition,cancelSpeech]);
   useEffect(()=>{
     if(disabled){
-      cancelRecognition();cancelSpeech();setListening(false);setSpeaking(false);
+      cancelRecognition();cancelSpeech();
+      const timer=window.setTimeout(()=>{setListening(false);setSpeaking(false);},0);
+      return()=>window.clearTimeout(timer);
     }
   },[disabled,cancelRecognition,cancelSpeech]);
 

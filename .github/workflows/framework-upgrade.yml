@@ -35,7 +35,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/framework-review"
           npm audit --omit=dev --json > "$RUNNER_TEMP/framework-review/before.json" || true
-          node -e 'const fs=require("fs"),p=require("./package.json");p.dependencies.next="^16.0.0";p.dependencies.react="^19.0.0";p.dependencies["react-dom"]="^19.0.0";p.devDependencies["eslint-config-next"]="^16.0.0";p.devDependencies.eslint="^9.0.0";p.devDependencies["@types/react"]="^19.0.0";p.devDependencies["@types/react-dom"]="^19.0.0";p.scripts.lint="eslint src";fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n");'
+          node -e 'const fs=require("fs"),p=require("./package.json");p.dependencies.next="16.5.3";p.dependencies.react="19.3.1";p.dependencies["react-dom"]="19.3.1";p.devDependencies["eslint-config-next"]="16.5.3";p.devDependencies.eslint="9.39.5";p.devDependencies["@types/react"]="^19.0.0";p.devDependencies["@types/react-dom"]="^19.0.0";p.scripts.lint="eslint src";fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n");'
           cp scripts/upgrade-candidate/eslint.config.mjs eslint.config.mjs
           rm .eslintrc.json
           npm install --package-lock-only --ignore-scripts
