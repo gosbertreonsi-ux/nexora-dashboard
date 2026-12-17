@@ -21,15 +21,17 @@ function Resolve-NativePhrase {
     if ($Confidence -lt 0.55 -or [double]::IsNaN($Confidence) -or $Confidence -gt 1) { return 'ignore' }
     $Phrase=($Text.Trim().ToLowerInvariant() -replace '\s+',' ')
     if ($Phrase -eq 'jarvis stop listening' -and $Confidence -ge 0.65) { return 'stop' }
-    if (!$Awake) {
-        if ($Phrase -in @('jarvis','hey jarvis','hey computer')) { return 'wake' }
-        return 'ignore'
-    }
-    if ($Confidence -lt 0.85 -and ($Confidence -lt 0.65 -or $Phrase -notin @('what time is it','check nexora','help','cancel','stop listening'))) { return 'ignore' }
+    if ($Phrase -in @('jarvis','hey jarvis','hey computer')) { return 'wake' }
+    if ($Confidence -ge 0.65 -and $Phrase -eq 'jarvis time') { return 'time' }
+    if ($Confidence -ge 0.65 -and $Phrase -eq 'jarvis help') { return 'help' }
+    if (!$Awake) { return 'ignore' }
+    if ($Confidence -lt 0.85 -and ($Confidence -lt 0.65 -or $Phrase -notin @('what time is it','time','check nexora','system check','help','cancel','stop listening'))) { return 'ignore' }
     switch -Exact ($Phrase) {
         'stop listening' { return 'stop' }
         'cancel' { return 'cancel' }
         'what time is it' { return 'time' }
+        'time' { return 'time' }
+        'system check' { return 'health' }
         'check nexora' { return 'health' }
         'help' { return 'help' }
         'ask a question' { return 'ask' }
@@ -221,6 +223,14 @@ if ($SelfTest) {
         @{Text='Hey Jarvis';Confidence=0.94;Awake=$false;Expected='wake'},
         @{Text='Jarvis';Confidence=0.50;Awake=$false;Expected='ignore'},
         @{Text='Jarvis';Confidence=0.58;Awake=$false;Expected='wake'},
+        @{Text='Jarvis';Confidence=0.60;Awake=$true;Expected='wake'},
+        @{Text='Jarvis time';Confidence=0.75;Awake=$false;Expected='time'},
+        @{Text='Jarvis help';Confidence=0.75;Awake=$false;Expected='help'},
+        @{Text='Jarvis time';Confidence=0.60;Awake=$false;Expected='ignore'},
+        @{Text='time';Confidence=0.75;Awake=$true;Expected='time'},
+        @{Text='time';Confidence=0.95;Awake=$false;Expected='ignore'},
+        @{Text='system check';Confidence=0.75;Awake=$true;Expected='health'},
+        @{Text='Jarvis open calculator';Confidence=0.99;Awake=$false;Expected='ignore'},
         @{Text='Hey computer';Confidence=0.60;Awake=$false;Expected='wake'},
         @{Text='what time is it';Confidence=0.70;Awake=$true;Expected='time'},
         @{Text='open calculator';Confidence=0.70;Awake=$true;Expected='ignore'},
@@ -524,8 +534,8 @@ try {
     $Engine.BabbleTimeout=[TimeSpan]::FromSeconds(3)
     $Engine.EndSilenceTimeout=[TimeSpan]::FromMilliseconds(350)
     $Engine.EndSilenceTimeoutAmbiguous=[TimeSpan]::FromMilliseconds(650)
-    $Wake=New-NativeGrammar -Name 'wake' -Phrases @('Jarvis','Hey Jarvis','Hey computer','Jarvis stop listening') -Culture $Selected.Culture
-    $Commands=New-NativeGrammar -Name 'commands' -Phrases @('what time is it','check nexora','help','cancel','stop listening','Jarvis stop listening','ask a question','describe screen','open nexora','open accounts','open notepad','open calculator','search the web','check public repository','take a note','read last note','review project','coding advice','run computer health','run nexora readiness','read my tasks','daily briefing') -Culture $Selected.Culture
+    $Wake=New-NativeGrammar -Name 'wake' -Phrases @('Jarvis','Hey Jarvis','Hey computer','Jarvis stop listening','Jarvis time','Jarvis help') -Culture $Selected.Culture
+    $Commands=New-NativeGrammar -Name 'commands' -Phrases @('what time is it','time','check nexora','system check','help','cancel','stop listening','ask a question','describe screen','open nexora','open accounts','open notepad','open calculator','search the web','check public repository','take a note','read last note','review project','coding advice','run computer health','run nexora readiness','read my tasks','daily briefing') -Culture $Selected.Culture
     $Engine.LoadGrammar($Wake)
     $Engine.LoadGrammar($Commands)
     $Commands.Enabled=$false
@@ -548,6 +558,80 @@ try {
         $Engine.SetInputToNull()
         Write-Host "JARVIS: $Text" -ForegroundColor Cyan
         $Synth.Speak($Text)
+    }
+
+    function Read-NativeFixedAction {
+        param([bool]$AwaitingCommand,[double]$Deadline)
+        # Recognition is continuous for the current stage, just as in MicTest.
+        # No execution or speech occurs while this recognizer is active.
+        $Wake.Enabled=$true
+        $Commands.Enabled=$AwaitingCommand
+        $Confirmation.Enabled=$false
+        if($Dictation){$Dictation.Enabled=$false}
+        $Id='NexoraListen-'+[Guid]::NewGuid().ToString('N')
+        $SeenId=$Id+'-recognized'
+        $RejectedId=$Id+'-rejected'
+        $FinishedId=$Id+'-finished'
+        $Started=$false;$Completed=$false;$Peak=0
+        $NextStatus=$Clock.Elapsed.TotalSeconds+10
+        try {
+            Register-ObjectEvent -InputObject $Engine -EventName SpeechRecognized -SourceIdentifier $SeenId | Out-Null
+            Register-ObjectEvent -InputObject $Engine -EventName SpeechRecognitionRejected -SourceIdentifier $RejectedId | Out-Null
+            Register-ObjectEvent -InputObject $Engine -EventName RecognizeCompleted -SourceIdentifier $FinishedId | Out-Null
+            $Engine.SetInputToDefaultAudioDevice()
+            $Engine.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
+            $Started=$true
+            if($AwaitingCommand){
+                Write-Host 'COMMAND READY: say TIME, HELP, or CHECK NEXORA (40-second window).' -ForegroundColor Green
+            }else{
+                Write-Host 'WAKE READY: say JARVIS or JARVIS TIME.' -ForegroundColor Green
+            }
+            while($Clock.Elapsed.TotalSeconds -lt $Deadline) {
+                $Peak=[Math]::Max($Peak,$Engine.AudioLevel)
+                foreach($Event in @(Get-Event -SourceIdentifier $SeenId -ErrorAction SilentlyContinue)){
+                    $Result=$Event.SourceEventArgs.Result
+                    Remove-Event -EventIdentifier $Event.EventIdentifier
+                    if(!$Result){continue}
+                    if($TraceSpeech){Write-Host ('Heard fixed phrase: '+$Result.Text+' | confidence '+$Result.Confidence.ToString('F2')) -ForegroundColor Yellow}
+                    if($Clock.Elapsed.TotalSeconds -ge $Deadline){return 'timeout'}
+                    $Action=Resolve-NativePhrase -Text $Result.Text -Confidence $Result.Confidence -Awake $AwaitingCommand
+                    if($Action -ne 'ignore'){return $Action}
+                    if($TraceSpeech){Write-Host 'Phrase did not pass routing policy.' -ForegroundColor DarkYellow}
+                }
+                foreach($Event in @(Get-Event -SourceIdentifier $RejectedId -ErrorAction SilentlyContinue)){
+                    Remove-Event -EventIdentifier $Event.EventIdentifier
+                    if($TraceSpeech){Write-Host 'Speech detected but rejected.' -ForegroundColor Yellow}
+                }
+                $Finished=@(Get-Event -SourceIdentifier $FinishedId -ErrorAction SilentlyContinue)
+                if($Finished.Count){
+                    $Completed=$true
+                    if($Finished[0].SourceEventArgs.Error){throw 'Windows recognition engine reported an error.'}
+                    throw 'Windows recognition engine stopped unexpectedly. Restart the listener.'
+                }
+                if($TraceSpeech -and $Clock.Elapsed.TotalSeconds -ge $NextStatus){
+                    $Mode=if($AwaitingCommand){'COMMAND'}else{'WAKE'}
+                    Write-Host "$Mode listening; microphone peak $Peak / 100"
+                    $Peak=0;$NextStatus=$Clock.Elapsed.TotalSeconds+10
+                }
+                Start-Sleep -Milliseconds 100
+            }
+            return 'timeout'
+        } finally {
+            try{
+                if($Started -and !$Completed){
+                    $Engine.RecognizeAsyncCancel()
+                    $Done=Wait-Event -SourceIdentifier $FinishedId -Timeout 5
+                    if(!$Done){throw 'Recognizer did not stop safely. Restart the listener.'}
+                    if($Done.SourceEventArgs.Error){throw 'Recognizer reported an error while stopping.'}
+                }
+            }finally{
+                foreach($Source in @($SeenId,$RejectedId,$FinishedId)){
+                    Unregister-Event -SourceIdentifier $Source -ErrorAction SilentlyContinue
+                    Get-Event -SourceIdentifier $Source -ErrorAction SilentlyContinue | Remove-Event -ErrorAction SilentlyContinue
+                }
+            }
+            $Engine.SetInputToNull()
+        }
     }
 
     function Read-DesktopDictation {
@@ -598,38 +682,27 @@ try {
     }
 
     $Clock=[System.Diagnostics.Stopwatch]::StartNew()
-    Speak-Native 'Local navigator ready. Say Jarvis or Hey computer to wake me.'
+    Speak-Native 'Local navigator ready. Say Jarvis or Hey computer to wake me. You can also say Jarvis time.'
     Write-Host ('Recognizer: '+$Selected.Name+' ('+$Selected.Culture.Name+')')
     Write-Host 'Listening for wake word. Press Ctrl+C to stop.' -ForegroundColor Green
-    $InputReady=$false
     $Awake=$false
     $EndSession=$false
     $CommandUntil=0.0
     while (!$EndSession -and $Clock.Elapsed.TotalMinutes -lt $SessionMinutes) {
-        if ($Awake -and $Clock.Elapsed.TotalSeconds -ge $CommandUntil) { $Awake=$false }
-        $Wake.Enabled=!$Awake
-        $Commands.Enabled=$Awake
-        if (!$InputReady) {
-            $Engine.SetInputToDefaultAudioDevice()
-            $InputReady=$true
-        }
-        $Result=$Engine.Recognize([TimeSpan]::FromSeconds(6))
-        if ($Clock.Elapsed.TotalMinutes -ge $SessionMinutes) { break }
-        if ($null -eq $Result) {
-            if($TraceSpeech){Write-Host 'No accepted phrase this cycle.' -ForegroundColor DarkGray}
+        $Deadline=[double]($SessionMinutes*60)
+        if($Awake){$Deadline=[Math]::Min($Deadline,$CommandUntil)}
+        $Action=Read-NativeFixedAction -AwaitingCommand $Awake -Deadline $Deadline
+        if($Action -eq 'timeout'){
+            if($Clock.Elapsed.TotalMinutes -ge $SessionMinutes){break}
+            if($Awake){Speak-Native 'Command timed out. Say Jarvis again.'}
+            $Awake=$false
             continue
         }
-        if($TraceSpeech){Write-Host ('Heard fixed phrase: '+$Result.Text+' | confidence '+$Result.Confidence.ToString('F2')) -ForegroundColor Yellow}
-        if ($Awake -and $Clock.Elapsed.TotalSeconds -ge $CommandUntil) { $Awake=$false; continue }
-        $Action=Resolve-NativePhrase -Text $Result.Text -Confidence $Result.Confidence -Awake $Awake
-        if ($Action -eq 'ignore') { if($TraceSpeech){Write-Host 'Phrase did not pass the routing confidence policy.' -ForegroundColor DarkYellow};continue }
-        $Engine.SetInputToNull()
-        $InputReady=$false
         if ($Action -eq 'stop') { Speak-Native 'Stopping the local navigator.'; break }
         if ($Action -eq 'wake') {
             Speak-Native 'I am listening.'
             $Awake=$true
-            $CommandUntil=$Clock.Elapsed.TotalSeconds+18
+            $CommandUntil=$Clock.Elapsed.TotalSeconds+40
             continue
         }
         $Awake=$false

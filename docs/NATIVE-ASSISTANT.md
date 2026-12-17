@@ -24,3 +24,7 @@ Windows CI parses PowerShell and runs fixed phrase, endpoint-policy and response
 ## Wake-word troubleshooting
 
 Stop the listener, then run `-MicTest` for an isolated 25-second microphone/recognizer test. It requires no token or service, reports audio levels and fixed test phrase confidence, and does not save audio. The alternate wake phrase `Hey computer` is supported. Wake threshold is 0.55; a small safe read-only command set uses 0.65; all other command and action-confirmation thresholds stay at 0.85. `-TraceSpeech` prints fixed-phrase decisions (not dictation). The listener retains its microphone between idle recognition cycles and detaches it before executing or speaking. Real hardware recognition remains subject to Windows settings and microphone quality.
+
+## Continuous recognition stages
+
+Wake and command stages now use bounded asynchronous multiple recognition, matching the working microphone test. The assistant waits for recognition cancellation to complete before detaching the microphone and speaking or executing a fixed action. The command stage has a 40-second window and a visible COMMAND READY indicator; say TIME or SYSTEM CHECK as short read-only aliases. JARVIS TIME and JARVIS HELP are direct read-only phrases even from wake mode. Other commands still require wake, their existing confidence thresholds and any existing confirmation. TraceSpeech reports accepted/rejected fixed phrases and peak audio levels. Actual hardware behavior requires local validation.
