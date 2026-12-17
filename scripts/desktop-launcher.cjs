@@ -3,7 +3,6 @@ const {spawn}=require('node:child_process');
 const {randomBytes}=require('node:crypto');
 const {existsSync}=require('node:fs');
 const {join,resolve}=require('node:path');
-const {homedir}=require('node:os');
 const net=require('node:net');
 const {setTimeout:delay}=require('node:timers/promises');
 
@@ -60,7 +59,7 @@ async function main(){
  if(process.platform!=='win32')throw new Error('This launcher is for Windows.');
  if(Number(process.versions.node.split('.')[0])<22)throw new Error('Node.js 22 or newer is required.');
  const token=randomBytes(32).toString('hex');
- const specs=serviceSpecs(dashboard,homedir(),process.env,token);
+ const specs=serviceSpecs(dashboard,resolve(dashboard,'..'),process.env,token);
  assertFiles(specs);
  for(const spec of specs)await assertFree(spec.port);
  const children=[];
