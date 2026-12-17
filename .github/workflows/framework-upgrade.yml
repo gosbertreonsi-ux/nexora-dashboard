@@ -97,3 +97,73 @@ jobs:
         if: always()
         working-directory: dashboard
         run: npm audit --omit=dev --audit-level=high
+  windows-integration:
+    needs: upgrade
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: dashboard
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: gosbertreonsi-ux/nexora-jarvis
+          ref: 056532ee5b0794dc4ea7e26b91bc303e0038e76a
+          path: jarvis
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: gosbertreonsi-ux/nexora-gravity
+          ref: cef4a3b8413f3014fa4058226f18021b96d4b9f1
+          path: gravity
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: nexora-next16-review
+          path: framework-review
+      - name: Apply exact Linux-tested candidate files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($file in @('package.json','package-lock.json','eslint.config.mjs','tsconfig.json')) {
+            Copy-Item -LiteralPath (Join-Path 'framework-review' $file) -Destination (Join-Path 'dashboard' $file)
+          }
+          Remove-Item -LiteralPath 'dashboard/.eslintrc.json'
+      - name: Install dashboard
+        working-directory: dashboard
+        run: npm.cmd ci --ignore-scripts --include=dev
+      - name: Dashboard unit tests
+        working-directory: dashboard
+        run: node --test tests/*.test.cjs
+      - name: Dashboard lint
+        working-directory: dashboard
+        run: npm.cmd run lint
+      - name: Dashboard build
+        working-directory: dashboard
+        run: npm.cmd run build
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+      - name: Dashboard security audit
+        working-directory: dashboard
+        run: npm.cmd audit --omit=dev --audit-level=high
+      - name: Install JARVIS
+        working-directory: jarvis
+        run: npm.cmd ci --ignore-scripts --include=dev
+      - name: JARVIS tests
+        working-directory: jarvis
+        run: npm.cmd test
+      - name: Install Gravity
+        working-directory: gravity
+        run: npm.cmd ci --ignore-scripts
+      - name: Gravity tests
+        working-directory: gravity
+        run: npm.cmd run test:status
+      - name: Isolated Windows HTTP regression
+        working-directory: dashboard
+        run: node scripts/integration-smoke.cjs ../jarvis ../gravity
+        env:
+          NEXORA_ISOLATED_E2E: '1'
