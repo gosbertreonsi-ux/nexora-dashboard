@@ -78,7 +78,7 @@ export default function Dashboard() {
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-6 sm:px-8">
       <header className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-5">
-        <div className="flex items-center gap-3"><Cpu className="h-9 w-9 text-cyan-400"/><div><h1 className="font-mono text-xl font-bold tracking-widest text-cyan-300">NEXORA / JARVIS</h1><p className="text-xs text-slate-400">LOCAL INTELLIGENCE WORKSPACE · PHASE 19</p></div></div>
+        <div className="flex items-center gap-3"><Cpu className="h-9 w-9 text-cyan-400"/><div><h1 className="font-mono text-xl font-bold tracking-widest text-cyan-300">NEXORA / JARVIS</h1><p className="text-xs text-slate-400">LOCAL INTELLIGENCE WORKSPACE · v0.1.0 PREVIEW</p></div></div>
         <div className="flex items-center gap-2 text-xs"><Link href="/accounts" className={button}>Accounts</Link><ShieldCheck className="h-5 w-5 text-cyan-400"/>{connected?'Authenticated':'Disconnected'}{connected&&<button className={button} disabled={busy} onClick={disconnect}>Disconnect</button>}</div>
       </header>
       {!connected ? <section className={panel+' mx-auto max-w-lg'}>
@@ -116,7 +116,7 @@ export default function Dashboard() {
       </>}
       {error&&<p role="alert" className="mt-4 rounded-lg border border-rose-900 p-3 text-sm text-rose-300">{error}</p>}
       {notice&&<p role="status" className="mt-4 text-sm text-cyan-300">{notice}</p>}
-      <footer className="mt-8 border-t border-slate-800 pt-4 text-xs text-slate-500">Local-only development. Plans track human-confirmed work; arbitrary command execution is disabled. No cloud AI configured.</footer>
+      <footer className="mt-8 border-t border-slate-800 pt-4 text-xs text-slate-500">Developer preview candidate · local-only · dependency remediation required. Plans track human-confirmed work; arbitrary command execution is disabled. No cloud AI configured.</footer>
     </main>
   );
 }

@@ -29,3 +29,7 @@ Do not claim production-ready or publish a public binary until dependency gate a
 6. Verify optional Gravity accounts with isolated sample credentials; test member denied owner access.
 7. Configure authorized local PostgreSQL connection only if desired; never run destructive legacy initialization. Check readiness.
 8. Stop via Ctrl+C, confirm only intended child services stop; verify data persists if enabled.
+
+## Phase 20 result
+
+Integrated HTTP testing passed (job 153867279737), but all dependency-release-gate jobs failed. The developer preview candidate is documented, not distributed. See docs/DEVELOPER-PREVIEW.md for current evidence and release conditions.

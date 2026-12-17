@@ -1,0 +1,44 @@
+name: Preview dependency remediation candidates
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - repo: nexora-dashboard
+            ref: feature/local-integration-recovery
+          - repo: nexora-jarvis
+            ref: 76180834322f7390d8b13053ae4224bd5c0aa728
+          - repo: nexora-gravity
+            ref: ffadb1216175b0b7291b900a7f001d0feb122450
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: gosbertreonsi-ux/${{ matrix.repo }}
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate review-only compatible remediation
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/review"
+          npm audit --omit=dev --json > "$RUNNER_TEMP/review/before.json" || true
+          npm audit fix --package-lock-only --ignore-scripts > "$RUNNER_TEMP/review/fix.log" 2>&1 || true
+          npm audit --omit=dev --json > "$RUNNER_TEMP/review/after.json" || true
+          git diff -- package.json package-lock.json > "$RUNNER_TEMP/review/dependencies.patch"
+          git rev-parse HEAD > "$RUNNER_TEMP/review/base-commit.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: remediation-${{ matrix.repo }}
+          path: ${{ runner.temp }}/review
+          retention-days: 7
+      - name: Preserve security gate
+        run: npm audit --omit=dev --audit-level=high
