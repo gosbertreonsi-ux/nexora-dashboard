@@ -31,10 +31,10 @@ if($ListMicrophones){
     return
 }
 if($PrepareWhisper){
-    Write-Host "Preparing Whisper $WhisperModel. Only local model files are installed. Microphone remains closed."
+    Write-Host "Preparing Whisper $WhisperModel cache. Inference is not started. Microphone remains closed."
     & $Python $Worker --prepare --model $WhisperModel
     if($LASTEXITCODE -ne 0){throw 'Whisper preparation failed. Keep the existing Native or Keyboard options.'}
-    Write-Host 'Model preparation finished. No speech or action tests were run.' -ForegroundColor Green
+    Write-Host 'MODEL CACHE READY. No model was loaded into inference memory and no speech or action tests were run.' -ForegroundColor Green
     return
 }
 $Listener=Join-Path $PSScriptRoot 'Native-Wake-Word.ps1'
