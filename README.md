@@ -58,3 +58,7 @@ See docs/RELEASE-READINESS.md. CI integration uses pinned recovery backends, dis
 ## Phase 20: v0.1.0 developer preview candidate
 
 See [release guide](docs/DEVELOPER-PREVIEW.md) and [source manifest](release/preview-manifest.json). The Phase 19 integration job passed, but all three production dependency gates failed. Distribution and local launch of this candidate are blocked pending dependency remediation and Windows acceptance. No public release is published. The manually dispatched remediation workflow produces review-only package patches and audit reports; it never commits, deploys, disables the audit gate, or forces a major dependency upgrade.
+
+## Hands-free navigator
+
+See docs/HANDS-FREE-NAVIGATOR.md. Explicit microphone session and fixed spoken actions; no unrestricted computer automation.
