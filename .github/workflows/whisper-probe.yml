@@ -1,0 +1,23 @@
+name: Whisper comparison syntax and policy checks
+on:
+  push:
+    branches: [feature/framework-security-upgrade]
+    paths:
+      - 'scripts/whisper-probe.py'
+      - 'scripts/whisper-requirements.txt'
+      - '.github/workflows/whisper-probe.yml'
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile scripts/whisper-probe.py
+      - run: python scripts/whisper-probe.py --self-test
