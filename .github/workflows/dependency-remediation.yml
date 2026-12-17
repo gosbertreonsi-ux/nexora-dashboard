@@ -1,18 +1,22 @@
 name: Preview dependency remediation candidates
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/local-integration-recovery]
+    paths:
+      - '.github/workflows/dependency-remediation.yml'
 permissions:
   contents: read
 jobs:
   candidate:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
           - repo: nexora-dashboard
-            ref: feature/local-integration-recovery
+            ref: 9e6b74eb84435d8c78f0bfad3531cd064f7c8777
           - repo: nexora-jarvis
             ref: 76180834322f7390d8b13053ae4224bd5c0aa728
           - repo: nexora-gravity
@@ -35,10 +39,74 @@ jobs:
           npm audit --omit=dev --json > "$RUNNER_TEMP/review/after.json" || true
           git diff -- package.json package-lock.json > "$RUNNER_TEMP/review/dependencies.patch"
           git rev-parse HEAD > "$RUNNER_TEMP/review/base-commit.txt"
+          cp package.json package-lock.json "$RUNNER_TEMP/review/"
+          node -e 'for (const n of ["before","after"]) {const a=require(process.env.RUNNER_TEMP+"/review/"+n+".json");if(!a.metadata?.vulnerabilities)throw Error("Missing audit results");console.log(n,JSON.stringify(a.metadata.vulnerabilities));for(const [name,v] of Object.entries(a.vulnerabilities||{}))if(["high","critical"].includes(v.severity))console.log(name,v.severity,JSON.stringify(v.fixAvailable));}'
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: remediation-${{ matrix.repo }}
           path: ${{ runner.temp }}/review
           retention-days: 7
+      - name: Install candidate lockfile
+        run: npm ci --ignore-scripts --include=dev
+      - name: Dashboard regression tests
+        if: matrix.repo == 'nexora-dashboard'
+        run: |
+          node --test tests/*.test.cjs
+          npm run lint
+          npx --no-install tsc --noEmit
+          npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+      - name: JARVIS regression tests
+        if: matrix.repo == 'nexora-jarvis'
+        run: npm test
+      - name: Gravity regression tests
+        if: matrix.repo == 'nexora-gravity'
+        run: npm run test:status
       - name: Preserve security gate
+        if: always()
         run: npm audit --omit=dev --audit-level=high
+  gravity-minimal-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: gosbertreonsi-ux/nexora-gravity
+          ref: ffadb1216175b0b7291b900a7f001d0feb122450
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Isolate the recovery runtime from legacy dependencies
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/gravity/src/server" "$RUNNER_TEMP/gravity/tests" "$RUNNER_TEMP/review"
+          cp src/server/local-status.cjs src/server/accounts.cjs src/server/init-accounts.cjs "$RUNNER_TEMP/gravity/src/server/"
+          cp tests/local-status.test.cjs tests/accounts.test.cjs "$RUNNER_TEMP/gravity/tests/"
+          node -e 'const fs=require("fs"),p=require("./package.json");const dependencies=Object.fromEntries(["fastify","pg","dotenv"].map(n=>[n,p.dependencies[n]]));if(Object.values(dependencies).some(x=>!x))throw Error("Missing runtime dependency");fs.writeFileSync(process.env.RUNNER_TEMP+"/gravity/package.json",JSON.stringify({name:"nexora-gravity-local-runtime",version:"0.1.0",private:true,scripts:{status:"node src/server/local-status.cjs","accounts:init":"node src/server/init-accounts.cjs","test:status":"node --test tests/*.test.cjs"},dependencies},null,2)+"\n");'
+          cd "$RUNNER_TEMP/gravity"
+          npm install --package-lock-only --ignore-scripts
+          npm audit fix --package-lock-only --ignore-scripts > "$RUNNER_TEMP/review/fix.log" 2>&1 || true
+          npm audit --omit=dev --json > "$RUNNER_TEMP/review/after.json" || true
+          cp package.json package-lock.json "$RUNNER_TEMP/review/"
+          node -e 'const a=require(process.env.RUNNER_TEMP+"/review/after.json");if(!a.metadata?.vulnerabilities)throw Error("Missing audit results");console.log("isolated runtime",JSON.stringify(a.metadata.vulnerabilities));'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: remediation-gravity-minimal-runtime
+          path: ${{ runner.temp }}/review
+          retention-days: 7
+      - name: Test the isolated runtime
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/gravity"
+          npm ci --ignore-scripts
+          npm run test:status
+      - name: Preserve security gate
+        if: always()
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/gravity"
+          npm audit --omit=dev --audit-level=high
