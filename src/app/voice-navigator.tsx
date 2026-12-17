@@ -11,10 +11,10 @@ function closeRecognition(session:Session){
  if(rec){rec.onresult=null;rec.onerror=null;rec.onend=null;try{rec.abort();}catch{}}
 }
 function closeSession(session:Session){
- session.controller.abort();
  closeRecognition(session);
  window.clearTimeout(session.restart);window.clearTimeout(session.expiry);
  if(session.utterance){session.utterance.onend=null;session.utterance.onerror=null;session.utterance=null;window.speechSynthesis?.cancel();}
+ session.controller.abort();
 }
 export default function VoiceNavigator({onCommand,onStop}:{onCommand:(command:VoiceCommand,signal:AbortSignal,allowApps:boolean)=>Promise<string>;onStop:()=>void}){
  const [consent,setConsent]=useState(false);
