@@ -1,0 +1,99 @@
+name: Next.js 16 upgrade candidate
+on:
+  push:
+    branches: [feature/framework-security-upgrade]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: dashboard
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: gosbertreonsi-ux/nexora-jarvis
+          ref: 056532ee5b0794dc4ea7e26b91bc303e0038e76a
+          path: jarvis
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: gosbertreonsi-ux/nexora-gravity
+          ref: cef4a3b8413f3014fa4058226f18021b96d4b9f1
+          path: gravity
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate supported framework candidate
+        working-directory: dashboard
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/framework-review"
+          npm audit --omit=dev --json > "$RUNNER_TEMP/framework-review/before.json" || true
+          node -e 'const fs=require("fs"),p=require("./package.json");p.dependencies.next="^16.0.0";p.dependencies.react="^19.0.0";p.dependencies["react-dom"]="^19.0.0";p.devDependencies["eslint-config-next"]="^16.0.0";p.devDependencies.eslint="^9.0.0";p.devDependencies["@types/react"]="^19.0.0";p.devDependencies["@types/react-dom"]="^19.0.0";p.scripts.lint="eslint src";fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n");'
+          cp scripts/upgrade-candidate/eslint.config.mjs eslint.config.mjs
+          rm .eslintrc.json
+          npm install --package-lock-only --ignore-scripts
+          npm audit fix --package-lock-only --ignore-scripts > "$RUNNER_TEMP/framework-review/fix.log" 2>&1 || true
+          npm audit --omit=dev --json > "$RUNNER_TEMP/framework-review/after.json" || true
+          node -e 'const a=require(process.env.RUNNER_TEMP+"/framework-review/after.json");if(!a.metadata?.vulnerabilities)throw Error("Audit result missing");console.log("candidate",JSON.stringify(a.metadata.vulnerabilities));const l=require("./package-lock.json");for(const n of ["next","react","react-dom","eslint-config-next","eslint"])console.log(n,l.packages["node_modules/"+n].version);'
+      - name: Install dashboard candidate
+        working-directory: dashboard
+        run: npm ci --ignore-scripts --include=dev
+      - name: Run dashboard tests
+        working-directory: dashboard
+        run: node --test tests/*.test.cjs
+      - name: Lint dashboard
+        working-directory: dashboard
+        run: npm run lint
+      - name: Typecheck dashboard
+        working-directory: dashboard
+        run: npx --no-install tsc --noEmit
+      - name: Build dashboard
+        working-directory: dashboard
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+      - name: Install and validate JARVIS
+        working-directory: jarvis
+        run: |
+          npm ci --ignore-scripts --include=dev
+          npm test
+          npm audit --omit=dev --audit-level=high
+      - name: Install and validate Gravity
+        working-directory: gravity
+        run: |
+          npm ci --ignore-scripts
+          npm run test:status
+          npm audit --omit=dev --audit-level=high
+      - name: Cross-repository HTTP regression
+        working-directory: dashboard
+        run: node scripts/integration-smoke.cjs ../jarvis ../gravity
+        env:
+          NEXORA_ISOLATED_E2E: '1'
+      - name: Preserve candidate files and evidence
+        if: always()
+        working-directory: dashboard
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/framework-review"
+          for f in package.json package-lock.json eslint.config.mjs tsconfig.json; do
+            if [ -f "$f" ]; then cp "$f" "$RUNNER_TEMP/framework-review/"; fi
+          done
+          git diff -- package.json package-lock.json .eslintrc.json tsconfig.json > "$RUNNER_TEMP/framework-review/changes.patch"
+          git rev-parse HEAD > "$RUNNER_TEMP/framework-review/base-commit.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nexora-next16-review
+          path: ${{ runner.temp }}/framework-review
+          retention-days: 7
+      - name: Preserve dashboard security gate
+        if: always()
+        working-directory: dashboard
+        run: npm audit --omit=dev --audit-level=high
