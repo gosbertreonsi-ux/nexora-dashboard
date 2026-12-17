@@ -17,14 +17,62 @@ def emit(**payload):
     print(json.dumps(payload, ensure_ascii=True, allow_nan=False), file=PROTOCOL, flush=True)
 
 
-def load_model(name, prepare=False):
-    if not prepare:
+MODEL_REPOS = {
+    "small": "Systran/faster-whisper-small",
+    "base.en": "Systran/faster-whisper-base.en",
+}
+MODEL_CACHE = Path(__file__).resolve().parent / "models"
+MODEL_PATTERNS = ["config.json", "preprocessor_config.json", "model.bin",
+                  "tokenizer.json", "vocabulary.*"]
+
+
+def complete_snapshot(path):
+    if path is None:
+        return False
+    root = Path(path)
+    try:
+        return (all((root / name).is_file() and (root / name).stat().st_size > 0
+                    for name in ("config.json", "tokenizer.json"))
+                and (root / "model.bin").stat().st_size >= 100_000_000
+                and any(p.is_file() and p.stat().st_size > 0
+                        for p in root.glob("vocabulary.*")))
+    except OSError:
+        return False
+
+
+def model_snapshot(name, allow_download=False):
+    # Deliberately avoid importing faster_whisper/CTranslate2 during setup.
+    # Restrict public model downloads to the existing official cache layout.
+    os.environ["HF_HUB_DISABLE_XET"] = "1"
+    os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "0"
+    if not allow_download:
         os.environ["HF_HUB_OFFLINE"] = "1"
         os.environ["TRANSFORMERS_OFFLINE"] = "1"
+    from huggingface_hub import snapshot_download
+    from huggingface_hub.utils import LocalEntryNotFoundError
+    options = dict(repo_id=MODEL_REPOS[name], cache_dir=str(MODEL_CACHE),
+                   allow_patterns=MODEL_PATTERNS, max_workers=1, token=False)
+    try:
+        cached = snapshot_download(**options, local_files_only=True)
+    except LocalEntryNotFoundError:
+        cached = None
+    if complete_snapshot(cached):
+        return cached
+    if not allow_download:
+        raise FileNotFoundError("Model snapshot missing; explicitly prepare the model first.")
+    print("Downloading missing model files sequentially (no inference).",
+          file=sys.stderr, flush=True)
+    downloaded = snapshot_download(**options, local_files_only=False)
+    if not complete_snapshot(downloaded):
+        raise FileNotFoundError("Model snapshot incomplete; review the download.")
+    return downloaded
+
+
+def load_model(name):
+    path = model_snapshot(name)
     from faster_whisper import WhisperModel
-    return WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=4,
-                        num_workers=1, download_root=str(Path(__file__).resolve().parent / "models"),
-                        local_files_only=not prepare)
+    return WhisperModel(path, device="cpu", compute_type="int8", cpu_threads=2,
+                        num_workers=1, local_files_only=True)
 
 
 def capture(sd, np, device, channel, seconds, rate, channels):
@@ -115,8 +163,8 @@ def main():
     args = parser.parse_args()
     if args.prepare:
         # Explicit setup only: model files may be downloaded, never microphone audio.
-        load_model(args.model, prepare=True)
-        emit(status="prepared")
+        model_snapshot(args.model, allow_download=True)
+        emit(status="prepared", model=args.model, inference_checked=False)
         return
     if args.device is None or not 1 <= args.channel <= 32:
         raise ValueError("Select a valid device ID and one-based channel.")
@@ -159,6 +207,12 @@ if __name__ == "__main__":
         # to stderr. No token, environment dump or transcript is logged here.
         with redirect_stdout(sys.stderr):
             main()
+    except MemoryError:
+        print("Speech worker ran out of available memory. Preparation and runtime are separate. "
+              "If runtime loading fails, close unused apps or select base.en, Native or Keyboard.",
+              file=sys.stderr, flush=True)
+        emit(status="error", code="memory")
+        sys.exit(1)
     except Exception as exc:
         print("Speech worker failed:", type(exc).__name__, file=sys.stderr, flush=True)
         emit(status="error")
