@@ -11,7 +11,7 @@ export async function POST(request:NextRequest){
  const auth=request.headers.get('authorization')||'';
  if(!/^Bearer [a-f0-9]{64}$/i.test(auth))return response({error:'Owner token required'},401);
  let input:unknown;
- try{const raw=await request.text();if(raw.length>1024)return response({error:'Request too large'},413);input=JSON.parse(raw);}catch{return response({error:'Invalid request'},400);}
+ try{const declared=request.headers.get('content-length');if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>1024))return response({error:'Request too large'},413);const raw=await request.text();if(Buffer.byteLength(raw)>1024)return response({error:'Request too large'},413);input=JSON.parse(raw);}catch{return response({error:'Invalid request'},400);}
  if(!input||typeof input!=='object'||!('id' in input))return response({error:'Unknown workflow'},400);
  if(active)return response({error:'A workflow is already running'},429);
  active=true;
