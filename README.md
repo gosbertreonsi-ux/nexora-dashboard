@@ -62,3 +62,65 @@ See [release guide](docs/DEVELOPER-PREVIEW.md) and [source manifest](release/pre
 ## Hands-free navigator
 
 See docs/HANDS-FREE-NAVIGATOR.md. Explicit microphone session and fixed spoken actions; no unrestricted computer automation.
+
+
+## Source-backed architecture review
+
+```mermaid
+flowchart LR
+N0["Browser dashboard"] --> N1["Same-origin API"] --> N2["Local JARVIS core"]
+```
+
+## Actual selected project structure
+
+```text
+nexora-dashboard/
+src/app/
+  accounts/
+  api/
+  globals.css
+  gravity-workspace.tsx
+  layout.tsx
+  page.tsx
+  project-workspace.tsx
+  repository-summary.ts
+  repository-workspace.tsx
+  voice-command.ts
+  voice-controls.tsx
+  voice-navigator.tsx
+  workflow-definitions.ts
+  workflow-runner.ts
+  workflow-workspace.tsx
+  workspace-inventory.ts
+scripts/
+  Start-HandsFree.cmd
+  desktop-launcher.cjs
+  integration-smoke.cjs
+  native-wake-word.ps1
+  prepare-windows.ps1
+  upgrade-candidate/
+  whisper-model-compare.py
+  whisper-probe.py
+  whisper-requirements.txt
+docs/
+public/
+release/
+tests/
+package.json
+package-lock.json
+README.md
+```
+
+Selected source paths from repository listings; unexpanded directories and ancillary root configuration are omitted.
+
+## Engineering findings and release gates
+
+Page calls /api/jarvis and /api/workflows with bearer token. Review proxy allowlists, voice permission boundaries and Next.js 14.2.3 dependency security. Verify local integration and workflows; do not infer Gravity connectivity from component presence.
+
+```powershell
+npm.cmd run lint
+npx.cmd tsc --noEmit
+npm.cmd run build
+```
+
+Follow the existing local installation instructions above. No verified public deployment; preserve loopback-only operation. Capture genuine screenshots and verify live local behavior before claiming completion. This audit inspected source entry points and manifests; no runtime tests or application changes performed.
