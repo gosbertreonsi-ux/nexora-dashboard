@@ -18,7 +18,7 @@ export async function POST(request:NextRequest){
   const authorization=request.headers.get('authorization')||'';
   if(!/^Bearer [a-f0-9]{64}$/i.test(authorization))return reply({error:'Connect JARVIS first'},401);
   let input:unknown;
-  try{const raw=await request.text();if(raw.length>1024)return reply({error:'Request too large'},413);input=JSON.parse(raw);}catch{return reply({error:'Invalid request'},400);}
+  try{const declared=request.headers.get('content-length');if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>1024))return reply({error:'Request too large'},413);const raw=await request.text();if(Buffer.byteLength(raw)>1024)return reply({error:'Request too large'},413);input=JSON.parse(raw);}catch{return reply({error:'Invalid request'},400);}
   const selected=parseRepository(input&&typeof input==='object'&&'repository' in input?input.repository:null);
   if(!selected)return reply({error:'Enter owner/repository or a GitHub repository URL'},400);
   try{
