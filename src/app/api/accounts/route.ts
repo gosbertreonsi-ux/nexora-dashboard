@@ -8,7 +8,7 @@ export async function POST(request:NextRequest){
  const host=request.headers.get('host')||'';
  if(!hosts.has(host)||request.headers.get('origin')!=='http://'+host||(request.headers.has('x-forwarded-host')&&request.headers.get('x-forwarded-host')!==host))return reply({error:'Local dashboard required'},403);
  let input:Record<string,unknown>;
- try{const raw=await request.text();if(raw.length>2048)return reply({error:'Request too large'},413);const parsed:unknown=JSON.parse(raw);if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error();input=parsed as Record<string,unknown>;}catch{return reply({error:'Invalid request'},400);}
+ try{const declared=request.headers.get('content-length');if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>2048))return reply({error:'Request too large'},413);const raw=await request.text();if(Buffer.byteLength(raw)>2048)return reply({error:'Request too large'},413);const parsed:unknown=JSON.parse(raw);if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error();input=parsed as Record<string,unknown>;}catch{return reply({error:'Invalid request'},400);}
  const authorization=request.headers.get('authorization')||'';
  if(input.operation!=='login'&&!/^Bearer [a-f0-9]{64}$/.test(authorization))return reply({error:'Account session required'},401);
  let path:string,method='GET',body:unknown;
