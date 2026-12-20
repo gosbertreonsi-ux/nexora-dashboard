@@ -22,8 +22,10 @@ export async function POST(request: NextRequest) {
   if (!/^Bearer [a-f0-9]{64}$/i.test(auth)) return response({error:'Local token required'},401);
   let input: Record<string, unknown>;
   try {
+    const declaredLength = Number(request.headers.get('content-length') || 0);
+    if (declaredLength > 32000) return response({error:'Request too large'},413);
     const raw = await request.text();
-    if (raw.length > 32000) return response({error:'Request too large'},413);
+    if (Buffer.byteLength(raw, 'utf8') > 32000) return response({error:'Request too large'},413);
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
     input = value as Record<string, unknown>;
